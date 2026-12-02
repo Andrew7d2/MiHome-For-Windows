@@ -1,0 +1,781 @@
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  color: #e5e5e5;
+  background: #000000;
+  --cyan: #20c99b;
+  --cyan-dark: #63ddba;
+  --cyan-soft: #282828;
+  --muted: #aaaaaa;
+  --border: #383838;
+  --shadow: 0 4px 22px #00000012;
+}
+[data-theme='dark'] body,
+[data-theme='dark'] .app-shell,
+[data-theme='dark'] .main-shell {
+  background: #000000;
+  color: #e5e5e5;
+}
+[data-theme='dark']
+  :is(
+    .sidebar,
+    .topbar,
+    .panel,
+    .detail-drawer,
+    .drawer-header,
+    .modal,
+    .device-card,
+    .room-card,
+    .tray-scenes,
+    .tray-shortcuts,
+    .tray-speaker,
+    .account-menu,
+    .select-menu,
+    .custom-select-menu,
+    .scene-search
+  ) {
+  background: #181818;
+  color: #e5e5e5;
+  border-color: #383838;
+}
+[data-theme='dark']
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    .brand,
+    .device-name,
+    .brand span,
+    .section-heading h2,
+    .section-heading h3,
+    .control-device-title h3,
+    .room-name,
+    .speaker-now-title,
+    .metric-value,
+    .hero-copy h1
+  ) {
+  color: #e5e5e5;
+}
+[data-theme='dark'] :is(input, textarea, select) {
+  color: #e5e5e5;
+  background-color: #181818;
+  border-color: #444444;
+}
+[data-theme='dark']
+  :is(
+    .button.secondary,
+    .icon-button,
+    .environment-pill,
+    .writable-property,
+    .read-only-property,
+    .action-control,
+    .climate-mode,
+    .select-trigger,
+    .custom-select-trigger,
+    .order-buttons,
+    .scene-tray-toggle,
+    .tray-scene-list button,
+    .room-shortcuts button
+  ) {
+  background: #2c2c2c;
+  color: #c9c9c9;
+  border-color: #444444;
+}
+[data-theme='dark'] :is(.select-option, .custom-select-option, [role='option']) {
+  background: #282828;
+  color: #d6d6d6;
+}
+[data-theme='dark'] .button.secondary:hover:not(:disabled) {
+  background: #353535;
+  border-color: #555555;
+  color: #ededed;
+}
+[data-theme='dark']
+  :is(.select-option:hover, .custom-select-option:hover, [role='option']:hover, .nav-item.active) {
+  background: #303030;
+  color: #78e4c4;
+}
+[data-theme='dark']
+  :is(
+    .device-card,
+    .scene-card,
+    .scene-card.scene-1,
+    .scene-card.scene-2,
+    .scene-card.scene-3,
+    .favorite-card,
+    .washer-plan,
+    .speaker-record-card,
+    .speaker-now-playing,
+    .tray-favorite-card,
+    .home-hero,
+    .room-hero
+  ) {
+  background: linear-gradient(135deg, #202020, #282828);
+  border-color: #3c3c3c;
+}
+[data-theme='dark']
+  :is(
+    .device-symbol,
+    .device-symbol.light,
+    .device-symbol.climate,
+    .device-symbol.sensor,
+    .scene-icon,
+    .notice-icon,
+    .avatar,
+    .connection-pill,
+    .record-player,
+    .speaker-cover
+  ) {
+  background-color: #343434;
+}
+[data-theme='dark']
+  :is(
+    .device-card-footer,
+    .model-label,
+    .drawer-header,
+    .message-row,
+    .sidebar-home label,
+    .backup-row,
+    .settings-field,
+    .speaker-transport,
+    .speaker-player-meta,
+    .energy-device-footer
+  ) {
+  border-color: #383838;
+}
+[data-theme='dark']
+  :is(
+    .hero-sync,
+    .device-room,
+    .device-kind,
+    .data-footnote,
+    .page-intro p,
+    .page-footer,
+    .model-label,
+    .settings-field p,
+    .message-row small,
+    .room-metrics,
+    .speaker-artist,
+    .speaker-lyric,
+    .speaker-now-lyric,
+    .tiny-label,
+    .section-heading p,
+    .scene-tray-toolbar
+  ) {
+  color: #aaaaaa;
+}
+[data-theme='dark'] .scene-card h3,
+[data-theme='dark'] .scene-card-execute > span {
+  color: #d0d0d0;
+}
+[data-theme='dark'] :is(.scene-tray-toggle[aria-checked='true'], .button.primary, .toggle.on) {
+  background-color: #0c9875;
+  color: #fff;
+}
+[data-theme='dark'] :is(.demo-banner, .scene-sync-warning, .settings-recovered) {
+  background: #303030;
+  color: #b3e7d7;
+  border-color: #484848;
+}
+[data-theme='dark'] :is(.error-banner, .device-warning) {
+  background: #492f33;
+  color: #ffd1c4;
+  border-color: #6a4448;
+}
+[data-theme='dark'] .modal-backdrop {
+  background: #040404bb;
+}
+[data-theme='dark'] .toast {
+  background: #505050;
+  color: #fff;
+}
+[data-theme='dark'] :is(.chart-tooltip, .energy-tooltip, .history-tooltip, .chart-hover-card) {
+  background: #2c2c2c;
+  color: #e5e5e5;
+  border-color: #505050;
+}
+[data-theme='dark'] .settings-save {
+  background: #181818;
+  border-color: #383838;
+}
+
+[data-theme='dark'] .app-shell .topbar {
+  background: #181818;
+  box-shadow: 0 1px 0 #383838;
+}
+[data-theme='dark'] .sidebar-home label {
+  background: #181818;
+}
+[data-theme='dark'] .scene-card:after {
+  background: #7c7c7c;
+  opacity: 0.1;
+}
+[data-theme='dark'] .app-shell.tray-mode {
+  background: #000000;
+}
+[data-theme='dark'] .select-menu [role='option'].highlighted {
+  background: #343434;
+  color: #9bedcf;
+}
+[data-theme='dark']
+  :is(
+    .energy-history-tooltip,
+    .energy-distribution-tooltip,
+    .tariff-info,
+    .consumable-group,
+    .battery-group,
+    .environment-sensor-card,
+    .energy-device-card
+  ) {
+  background: #282828;
+  color: #d6d6d6;
+  border-color: #3c3c3c;
+}
+
+[data-theme='dark'] .settings-external {
+  background: #3f3a29;
+  color: #e6d0a0;
+}
+
+[data-theme='dark'] .tariff-editor {
+  background: #282828;
+  border-color: #404040;
+}
+[data-theme='dark'] .tariff-editor input {
+  background: #181818;
+  color: #e5e5e5;
+  border-color: #444444;
+}
+[data-theme='dark'] .tariff-editor input:disabled {
+  background: #303030;
+  color: #9e9e9e;
+}
+[data-theme='dark'] .tariff-opening {
+  border-color: #404040;
+}
+
+[data-theme='dark'] {
+  --surface: #181818;
+  --surface-raised: #2c2c2c;
+  --text-primary: #e7e7e7;
+  --text-secondary: #bcbcbc;
+}
+[data-theme='dark'] .hero-card {
+  background: linear-gradient(125deg, #202020, #202020);
+  border-color: #3c3c3c;
+}
+[data-theme='dark'] .hero-copy {
+  background: linear-gradient(90deg, #202020fa 0%, #202020e0 62%, #20202000 100%);
+}
+[data-theme='dark'] .hero-copy h2 {
+  color: #eaeaea;
+}
+[data-theme='dark'] :is(.hero-copy p, .hero-presence, .hero-sync) {
+  color: #b3b3b3;
+}
+[data-theme='dark'] .hero-card > .room-art {
+  opacity: 0.47;
+  filter: grayscale(1) brightness(0.5);
+  mask-image:
+    linear-gradient(90deg, transparent, #000 40%), linear-gradient(180deg, #000 55%, transparent);
+  mask-composite: intersect;
+}
+[data-theme='dark'] .hero-card > .room-art:after {
+  background: linear-gradient(90deg, #202020 0%, #20202000 48%);
+}
+[data-theme='dark'] .home-status-tile.stat-chip {
+  background: linear-gradient(145deg, #303030, #282828);
+  border-color: #404040;
+  color: #9ad7bf;
+  box-shadow: 0 3px 10px #08080810;
+}
+[data-theme='dark'] .home-status-tile.status-temperature {
+  color: #f0b085;
+}
+[data-theme='dark'] .home-status-tile.status-light {
+  color: #e9c16c;
+}
+[data-theme='dark'] :is(.home-status-tile.status-humidity, .home-status-tile.status-climate) {
+  color: #89c5e7;
+}
+[data-theme='dark'] .home-status-tile strong {
+  color: inherit;
+}
+[data-theme='dark'] .home-status-tile strong small,
+[data-theme='dark'] .home-status-tile > span {
+  color: #b9b9b9;
+}
+[data-theme='dark'] .room-card-main {
+  background: #111111;
+}
+[data-theme='dark'] .room-card-copy {
+  background: linear-gradient(180deg, #202020f5 10%, #202020e0 62%, #20202000 100%);
+}
+[data-theme='dark'] .room-card .room-art {
+  filter: grayscale(1) brightness(0.5);
+}
+[data-theme='dark'] :is(.room-temp, .room-name) {
+  color: #e3e3e3;
+}
+[data-theme='dark'] .room-meta {
+  color: #b3b3b3;
+}
+[data-theme='dark'] .room-shortcuts {
+  background: #202020;
+  border-top: 1px solid #383838;
+}
+[data-theme='dark'] .room-shortcuts button {
+  background: #303030;
+  border-color: #404040;
+  color: #bebebe;
+}
+[data-theme='dark'] .room-shortcuts button.active {
+  background: #303030;
+  color: #89d5b9;
+  border-color: #545454;
+}
+[data-theme='dark'] .drawer-room-hero {
+  border-color: #3c3c3c;
+}
+[data-theme='dark'] .drawer-room-hero > .room-art {
+  filter: grayscale(1) brightness(0.5);
+}
+[data-theme='dark']
+  :is(
+    .metric-card,
+    .energy-device,
+    .environment-sensor,
+    .environment-reading-card,
+    .sensor-card,
+    .battery-device,
+    .battery-group,
+    .consumable-card,
+    .consumable-device,
+    .data-property-list,
+    .music-player-summary,
+    .music-modes button,
+    .washer-draft,
+    .washer-plan,
+    .drawer-device-row,
+    .room-order-item.sorting,
+    .energy-distribution-list button,
+    .climate-modes button
+  ) {
+  background: #282828;
+  border-color: #3c3c3c;
+  color: #cccccc;
+}
+[data-theme='dark']
+  :is(
+    .metric-card strong,
+    .data-property-value b,
+    .property-status > b,
+    .slider-control output,
+    .climate-temperature strong,
+    .switch-control > span,
+    .music-song-copy strong,
+    .music-playlist strong,
+    .speaker-now-playing strong,
+    .music-player-summary .speaker-track-text > strong,
+    .slider-control output small,
+    .climate-temperature small
+  ) {
+  color: #e7e7e7;
+}
+[data-theme='dark']
+  :is(
+    .metric-card p,
+    .metric-source,
+    .data-property-name b,
+    .switch-control small,
+    .slider-extents,
+    .speaker-song-artist,
+    .speaker-track-text > span,
+    .speaker-track-text > small,
+    .speaker-progress-time,
+    .speaker-progress-row label,
+    .music-song-copy small,
+    .music-playlist small,
+    .climate-feature > p,
+    .environment-source-settings legend,
+    .settings-field label,
+    .control-section-heading h4,
+    .writable-property > label,
+    .section-heading > div > p
+  ) {
+  color: #bbbbbb;
+}
+[data-theme='dark'] .speaker-now-playing {
+  background: transparent;
+  border-color: #404040;
+}
+[data-theme='dark'] .speaker-transport button {
+  color: #9acdb8;
+}
+[data-theme='dark'] .speaker-transport .transport-main {
+  color: #83dfbb;
+  background: #303030;
+}
+[data-theme='dark'] .speaker-transport button:hover:not(:disabled) {
+  background: #383838;
+}
+[data-theme='dark'] .speaker-turntable {
+  background: #343434;
+  border-color: #484848;
+}
+[data-theme='dark'] :is(.tray-column-switch, .segmented-control, .camera-quality) {
+  background: #181818;
+  border-color: #444444;
+}
+[data-theme='dark']
+  :is(.tray-column-switch button, .segmented-control button, .camera-quality button) {
+  color: #aeaeae;
+}
+[data-theme='dark']
+  :is(
+    .tray-column-switch button[aria-pressed='true'],
+    .segmented-control button.selected,
+    .camera-quality button.selected,
+    .climate-modes button.selected,
+    .music-modes button[aria-pressed='true']
+  ) {
+  background: #343434;
+  color: #8de2c5;
+  border-color: #585858;
+  box-shadow: 0 1px 5px #00000015;
+}
+[data-theme='dark']
+  :is(
+    .energy-history-tooltip,
+    .energy-day-tooltip,
+    .environment-chart-tooltip,
+    .music-feedback,
+    .floating-speaker-panel,
+    .washer-draft,
+    .music-error,
+    .camera-offline-message,
+    .camera-help,
+    .settings-save.settings-save-floating
+  ) {
+  background: #2c2c2c;
+  border-color: #484848;
+  color: #cacaca;
+}
+[data-theme='dark']
+  :is(
+    .empty-icon,
+    .progress-track,
+    .filter-progress,
+    .environment-source-settings,
+    .battery-list,
+    .consumable-list,
+    .device-status-details summary,
+    .voice-control input
+  ) {
+  background-color: #303030;
+  border-color: #404040;
+}
+[data-theme='dark'] :is(.history-chart text, .environment-chart text, .energy-daily-chart text) {
+  fill: #bcbcbc;
+}
+[data-theme='dark'] :is(.sidebar-time, .weather-temperature strong) {
+  color: #e7e7e7;
+}
+[data-theme='dark']
+  :is(
+    .sidebar-time > div,
+    .sidebar-weather small,
+    .weather-update,
+    .weather-attribution,
+    .weather-hint,
+    .weather-city-list small,
+    .weather-forecast small
+  ) {
+  color: #b3b3b3;
+}
+[data-theme='dark']
+  :is(.sidebar-weather:hover, .weather-popular button, .weather-city-list button:hover) {
+  background: #343434;
+  color: #a4dec8;
+  border-color: #484848;
+}
+[data-theme='dark'] .app-shell .topbar {
+  border-color: #383838;
+  box-shadow: 0 1px 0 #282828;
+}
+[data-theme='dark'] .topbar-actions > .icon-button {
+  background: #2c2c2c;
+  border-color: #404040;
+  color: #bebebe;
+}
+[data-theme='dark'] .topbar-actions .environment-pill {
+  background: #2c2c2c;
+  border-color: #404040;
+  color: #cbcbcb;
+}
+[data-theme='dark'] .environment-pill .sensor-tag {
+  color: #a6a6a6;
+}
+[data-theme='dark'] .topbar-actions .window-controls {
+  border-color: #404040;
+}
+[data-theme='dark'] .window-controls button:hover {
+  background: #383838;
+}
+[data-theme='dark'] .window-controls button:last-child:hover {
+  background: #553d42;
+  color: #f3b7b2;
+}
+[data-theme='dark'] :is(.weather-search, .weather-city-list, .weather-forecast) {
+  background: #282828;
+  border-color: #404040;
+  color: #bebebe;
+}
+[data-theme='dark'] .weather-search input {
+  background: transparent;
+}
+[data-theme='dark'] .weather-current {
+  background: linear-gradient(145deg, #2c2c2c, #2c2c2c);
+  border-color: #484848;
+  color: #cecece;
+}
+[data-theme='dark']
+  :is(
+    .weather-forecast h3,
+    .weather-forecast > div,
+    .weather-temperature p,
+    .weather-location,
+    .floating-speaker-heading
+  ) {
+  color: #bebebe;
+}
+[data-theme='dark'] .weather-forecast > div {
+  border-color: #3c3c3c;
+}
+[data-theme='dark'] .settings-save-floating .settings-dirty {
+  color: #bbbbbb;
+}
+
+[data-theme='dark']
+  :is(
+    .search-field,
+    .filter-select,
+    .unit-input,
+    .environment-device-card,
+    .maintenance-card,
+    .device-card-bottom
+  ) {
+  background: #282828;
+  border-color: #404040;
+  color: #bdbdbd;
+}
+[data-theme='dark'] :is(.search-field input, .filter-select .select-trigger, .unit-input input) {
+  background: transparent;
+}
+[data-theme='dark']
+  :is(
+    .filter-chips button,
+    .environment-device-icon,
+    .environment-device-icon.air,
+    .environment-chart-legend button
+  ) {
+  background: #2c2c2c;
+  color: #bebebe;
+  border-color: #444444;
+}
+[data-theme='dark'] .filter-chips button.selected {
+  background: #303030;
+  color: #8ce0c0;
+  box-shadow: inset 0 0 0 1px #585858;
+}
+[data-theme='dark']
+  :is(
+    .device-card-bottom > span,
+    .device-card-bottom small,
+    .environment-reading-time,
+    .environment-reading > strong > small,
+    .maintenance-device small,
+    .maintenance-reading,
+    .maintenance-no-data,
+    .maintenance-note
+  ) {
+  color: #b9b9b9;
+}
+[data-theme='dark']
+  :is(
+    .environment-reading > strong,
+    .maintenance-device b,
+    .maintenance-reading b,
+    .security-overview-counts b
+  ) {
+  color: #e0e0e0;
+}
+[data-theme='dark'] .maintenance-reading > small {
+  color: #d6bc87;
+}
+[data-theme='dark']
+  :is(
+    .device-summary-line,
+    .device-card-reading,
+    .device-card.compact .compact-device-summary,
+    .compact-device-summary
+  ) {
+  color: #c1c1c1;
+}
+[data-theme='dark'] :is(.security-error, .security-status-warning) {
+  background: #443c2c;
+  color: #e4c58e;
+  border-color: #695b40;
+}
+[data-theme='dark']
+  :is(
+    .maintenance-device,
+    .environment-air-values .environment-reading + .environment-reading,
+    .environment-trends-legend,
+    .speaker-track-text
+  ) {
+  border-color: #404040;
+}
+[data-theme='dark'] .maintenance-progress {
+  background: #404040;
+}
+[data-theme='dark']
+  :is(
+    .energy-distribution-row:hover,
+    .energy-distribution-row.active,
+    .energy-distribution-row:focus-visible
+  ) {
+  background: #343434;
+}
+[data-theme='dark']
+  :is(.device-card-bottom .device-open, .device-card-bottom .power-button:not(.on)) {
+  background: #383838;
+  color: #c8c8c8;
+}
+[data-theme='dark']
+  :is(
+    .device-controls,
+    .drawer-device-item,
+    .order-buttons > button,
+    .order-toggle,
+    .camera-quality button.selected,
+    .camera-properties,
+    .temperature-step
+  ) {
+  background: #282828;
+  border-color: #444444;
+  color: #c9c9c9;
+}
+[data-theme='dark'] :is(.order-hint, .reorder-device) {
+  background: #303030;
+  color: #c2c2c2;
+  border-color: #505050;
+}
+[data-theme='dark']
+  :is(
+    .washer-number,
+    .property-editor .button,
+    .music-tabs small,
+    .music-cover,
+    .music-current-icon,
+    .music-play-all
+  ) {
+  background: #343434;
+  color: #bfbfbf;
+  border-color: #484848;
+}
+[data-theme='dark']
+  :is(
+    .music-tabs button[aria-pressed='true'],
+    .music-section-label,
+    .music-song.current .music-song-copy strong
+  ) {
+  color: #90dec3;
+}
+[data-theme='dark'] :is(.music-song:hover:not(:disabled), .music-playlist:hover:not(:disabled)) {
+  background: #343434;
+}
+[data-theme='dark']
+  :is(.music-tabs, .music-song, .washer-number, .control-device-title, .device-status-details) {
+  border-color: #404040;
+}
+[data-theme='dark']
+  :is(
+    .washer-draft label,
+    .washer-draft h3,
+    .property-status,
+    .slider-control label,
+    .voice-control label
+  ) {
+  color: #c5c5c5;
+}
+[data-theme='dark'] .washer-number input {
+  background: transparent;
+  color: #e7e7e7;
+}
+[data-theme='dark'] .tray-mode .detail-drawer,
+[data-theme='dark'] .tray-mode .detail-drawer .drawer-header {
+  background: #181818;
+  border-color: #404040;
+}
+[data-theme='dark'] .tray-mode .detail-drawer .drawer-header h2 {
+  color: #e7e7e7;
+}
+[data-theme='dark'] .tray-mode .detail-drawer .drawer-header .icon-button {
+  background: #343434;
+  color: #cbcbcb;
+  border-color: #484848;
+}
+[data-theme='dark'] .tray-mode :is(.page-content, .drawer-body)::-webkit-scrollbar-thumb {
+  background: #686868;
+  border-color: #181818;
+}
+html[data-theme='dark']:has(.tray-mode),
+[data-theme='dark'] body:has(.tray-mode) {
+  background: transparent;
+}
+[data-theme='dark'] .speaker-compact-row .speaker-now-playing {
+  background: transparent;
+}
+[data-theme='dark']
+  :is(
+    .tray-speaker-volume > label,
+    .tray-volume,
+    .tray-volume > span,
+    .speaker-volume,
+    .speaker-volume > span
+  ) {
+  color: #c2c2c2;
+}
+
+[data-theme='dark'] .sidebar-home > .select-trigger {
+  background: #222;
+  border-color: #3c3c3c;
+  color: #e5e5e5;
+}
+[data-theme='dark'] .sidebar-home > .select-trigger:focus-visible,
+[data-theme='dark'] .sidebar-home > .select-trigger[aria-expanded='true'] {
+  border-color: #666;
+  box-shadow: 0 0 0 3px #ffffff0a;
+}
+[data-theme='dark'] .select-menu > button[aria-selected='true'],
+[data-theme='dark'] .select-menu > button.highlighted,
+[data-theme='dark'] .select-menu > button:hover:not(:disabled) {
+  background: #333;
+  color: #f1f1f1;
+}
+[data-theme='dark'] .home-select-menu {
+  background: #222;
+  border-color: #444;
+  box-shadow: 0 12px 36px #0006;
+}
+[data-theme='dark'] .home-select-menu [aria-selected='true'] > svg {
+  color: #64d6b3;
+}
+[data-theme='dark']
+  :is(.nav-item:not(.active), .breadcrumb, .eyebrow, .version, .sidebar-time > div) {
+  color: #a0a0a0;
+}
+[data-theme='dark'] .nav-item.active {
+  color: #eee;
+}

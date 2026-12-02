@@ -1,0 +1,117 @@
+name: Verify desktop application
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      experimental:
+        description: Build unsigned experimental macOS/Linux packages on native runners
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - name: Set isolated demo paths
+        shell: pwsh
+        run: |
+          "MIHOME_TEST_DATA_DIR=$(Join-Path $env:RUNNER_TEMP 'mihome-demo-profile')" >> $env:GITHUB_ENV
+          "MIHOME_SCREENSHOTS_DIR=$(Join-Path $env:RUNNER_TEMP 'mihome-demo-screenshots')" >> $env:GITHUB_ENV
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+          run_install: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Install the locked Electron runtime explicitly
+        run: node node_modules/electron/install.js
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Verify the pinned camera executable
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath 'vendor/go2rtc/go2rtc.exe' -PathType Leaf)) { & ./scripts/fetch-camera-runtime.ps1 }
+          $runtimeHash = (Get-FileHash -LiteralPath 'vendor/go2rtc/go2rtc.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($runtimeHash -ne '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b') { throw 'Camera runtime checksum mismatch.' }
+      - run: pnpm verify
+      - run: node scripts/check-portable-config.mjs
+      - run: pnpm package:app
+      - name: Packaged UI regressions using an isolated demo profile
+        run: node scripts/desktop-test.mjs --packaged
+      - name: Archive the compiled Windows application
+        shell: pwsh
+        run: Compress-Archive -LiteralPath 'release/win-unpacked' -DestinationPath 'release/MiHome-Windows-ci-win-x64.zip'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: windows-application
+          path: release/MiHome-Windows-ci-win-x64.zip
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: demo-ui-screenshots
+          path: ${{ runner.temp }}/mihome-demo-screenshots/*.png
+          retention-days: 7
+          if-no-files-found: ignore
+
+  experimental:
+    if: github.event_name == 'workflow_dispatch' && inputs.experimental
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: mac
+            arch: arm64
+          - os: ubuntu-latest
+            target: linux
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        with:
+          version: '11.25.0'
+          run_install: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: pnpm build
+      - run: node scripts/check-portable-config.mjs
+      - run: node scripts/package-portable.mjs ${{ matrix.target }} ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: experimental-${{ matrix.target }}-${{ matrix.arch }}
+          path: |
+            release-experimental/*.dmg
+            release-experimental/*.AppImage
+          if-no-files-found: error
+          retention-days: 7

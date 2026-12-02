@@ -1,0 +1,128 @@
+.security-page {
+  display: grid;
+  gap: 22px;
+}
+.security-overview .section-heading {
+  margin-bottom: 24px;
+}
+.security-overview-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.security-overview-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.security-overview-counts b {
+  color: #1d3042;
+  font-size: 20px;
+  font-weight: 600;
+}
+.security-camera-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.security-camera-card {
+  min-width: 0;
+}
+.security-camera-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.security-camera-heading > div {
+  min-width: 0;
+}
+.security-camera-icon {
+  flex: 0 0 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--cyan-soft);
+  color: var(--cyan-dark);
+}
+.security-camera-heading h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.security-camera-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #419a83;
+  font-size: 12px;
+}
+.security-camera-status.offline {
+  color: var(--muted);
+}
+.security-camera-status.sleeping {
+  color: #9c8b63;
+}
+.security-camera-location {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+.security-camera-location > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.security-camera-location svg {
+  flex: 0 0 auto;
+}
+.security-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 20px;
+  border: 1px solid #f0dfc0;
+  border-radius: 16px;
+  background: #fffaf1;
+  color: #9b8154;
+  font-size: 13px;
+}
+.security-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 56px 24px;
+  color: var(--muted);
+}
+.security-loading {
+  animation: security-rotate 1.1s linear infinite;
+}
+@keyframes security-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 900px) {
+  .security-camera-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .security-loading {
+    animation: none;
+  }
+}

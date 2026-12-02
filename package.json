@@ -1,0 +1,90 @@
+{
+  "name": "mihome-windows",
+  "productName": "MiHome-Windows",
+  "version": "2.2.0",
+  "private": true,
+  "description": "TypeScript 米家 Windows 桌面客户端",
+  "author": "MiHome-Windows contributors",
+  "license": "GPL-3.0-or-later",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write src electron shared tests scripts .github *.ts *.json *.cjs",
+    "format:check": "prettier --check src electron shared tests scripts .github *.ts *.json *.cjs",
+    "build": "tsc --noEmit && vite build && node scripts/build-electron.mjs",
+    "start": "electron .",
+    "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
+    "test:desktop": "node scripts/desktop-test.mjs",
+    "test:login": "node scripts/login-smoke.mjs",
+    "test:package": "node scripts/verify-package.mjs",
+    "verify": "pnpm format:check && pnpm typecheck && pnpm test && pnpm check:portable",
+    "package:app": "pnpm build && electron-builder --win --dir --x64",
+    "package": "pnpm package:app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1 && pnpm package:source",
+    "package:source": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-source.ps1",
+    "test:unit": "tsx --test tests/*.test.ts tests/*.test.mjs",
+    "test:ui": "node scripts/desktop-test.mjs --packaged",
+    "check:portable": "node scripts/check-portable-config.mjs",
+    "package:mac:experimental": "pnpm build && node scripts/package-portable.mjs mac",
+    "package:linux:experimental": "pnpm build && node scripts/package-portable.mjs linux"
+  },
+  "devDependencies": {
+    "@types/node": "^22.1.0",
+    "@types/pngjs": "6.0.5",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^44.11.5",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.0",
+    "jsqr": "1.4.0",
+    "lucide-react": "^0.468.0",
+    "playwright": "^1.64.0",
+    "pngjs": "7.0.0",
+    "prettier": "^3.9.10",
+    "qrcode-generator": "2.0.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.4.5"
+  },
+  "build": {
+    "publish": null,
+    "appId": "MiHome.Windows.Desktop",
+    "productName": "MiHome-Windows",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "!dist-electron/*.ico",
+      "package.json",
+      "LICENSE",
+      "THIRD-PARTY-NOTICES.md",
+      "licenses/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "dist-electron/app-icon-2.2.0.10.ico",
+        "to": "app-icon-2.2.0.10.ico"
+      },
+      {
+        "from": "vendor/go2rtc/go2rtc.exe",
+        "to": "camera/go2rtc.exe"
+      },
+      {
+        "from": "installer/camera-network.ps1",
+        "to": "camera/network.ps1"
+      }
+    ],
+    "win": {
+      "icon": "dist-electron/app-icon-2.2.0.10.ico",
+      "signExecutable": false
+    },
+    "buildVersion": "2.2.0.10",
+    "buildNumber": "10"
+  },
+  "releaseVersion": "2.2.0.10"
+}

@@ -1,0 +1,65 @@
+.device-history {
+  margin-top: 20px;
+  border-top: 1px solid var(--border, #e4ece8);
+  padding-top: 16px;
+  font-size: 12px;
+}
+.device-history summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.device-history > p {
+  margin: 12px 0;
+  line-height: 1.7;
+}
+.device-history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0;
+}
+.device-history-toolbar > div {
+  display: flex;
+  gap: 6px;
+}
+.device-history-toolbar > div > button {
+  padding: 6px 9px;
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border, #dce8e2);
+}
+.device-history-toolbar button[aria-pressed='true'] {
+  color: #07936e;
+  background: #e6f7f0;
+}
+.device-history-list {
+  padding: 0;
+  margin: 14px 0;
+  max-height: 360px;
+  overflow-y: auto;
+  list-style: none;
+}
+.device-history-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border, #e4ece8);
+}
+.device-history-list strong,
+.device-history-list small {
+  display: block;
+}
+.device-history-list small {
+  margin-top: 5px;
+  opacity: 0.65;
+  overflow-wrap: anywhere;
+}
+.device-history-list time {
+  flex-shrink: 0;
+  font-size: 11px;
+  opacity: 0.7;
+}

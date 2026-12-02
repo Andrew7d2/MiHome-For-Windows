@@ -1,0 +1,93 @@
+.app-shell.has-drawer .topbar {
+  width: calc(100% + var(--drawer-offset, 0px));
+  z-index: 60;
+}
+.app-shell:not(.tray-mode) .detail-drawer {
+  top: var(--shell-header-height, 101px);
+}
+.tray-mode .main-shell {
+  overflow: visible;
+}
+.tray-mode .detail-drawer {
+  top: calc(8px + var(--shell-header-height, 85px));
+}
+.detail-drawer {
+  animation: drawer-enter 0.22s ease-out;
+}
+@keyframes drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.device-card.compact .compact-device-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tray-mode .device-card.compact {
+  min-height: 86px;
+}
+.tray-mode .device-card.compact .device-card-main {
+  min-height: 84px;
+  padding: 8px 44px 8px 10px;
+  gap: 8px;
+}
+.tray-mode .device-card.compact .compact-device-copy {
+  gap: 3px;
+}
+.tray-mode .device-card.compact .device-symbol {
+  width: 30px;
+  height: 30px;
+}
+.tray-mode .device-card.compact .favorite-button {
+  top: 3px;
+  right: 4px;
+}
+.tray-mode .device-card.compact .device-power-toggle {
+  right: 10px;
+  bottom: 12px;
+}
+.tray-mode .device-card.compact .compact-device-disclosure {
+  right: 9px;
+  bottom: 8px;
+}
+.speaker-transport button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 0;
+}
+.speaker-transport button svg {
+  display: block;
+  margin: 0;
+}
+.speaker-song-artist {
+  font-size: 10px;
+  color: #7c9789;
+  font-weight: 400;
+}
+.speaker-track-text > .speaker-lyric {
+  min-height: 15px;
+  line-height: 1.5;
+}
+@media (min-width: 680px) {
+  .tray-mode.has-drawer .main-shell {
+    margin-right: 388px;
+  }
+  .tray-mode.has-drawer .detail-drawer {
+    width: 388px;
+    box-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail-drawer {
+    animation: none;
+  }
+}

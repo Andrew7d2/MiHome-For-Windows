@@ -1,0 +1,294 @@
+.environment-overview {
+  display: grid;
+  gap: 28px;
+  margin-bottom: 28px;
+}
+.environment-sensor-grid,
+.environment-air-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 20px;
+}
+.environment-device-card {
+  border: 1px solid var(--line, #e3edef);
+  background: #fff;
+  border-radius: 22px;
+  padding: 24px;
+  min-width: 0;
+  box-shadow: 0 4px 20px #194c5c03;
+}
+.environment-device-heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 24px;
+}
+.environment-device-heading > div {
+  min-width: 0;
+}
+.environment-device-heading h3 {
+  font-size: 16px;
+  margin: 0 0 5px;
+  overflow-wrap: anywhere;
+}
+.environment-device-heading p {
+  color: var(--muted, #8aa2ad);
+  font-size: 12px;
+  margin: 0;
+}
+.environment-device-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  background: #edf8f2;
+  color: #61a38c;
+  border-radius: 15px;
+  flex-shrink: 0;
+}
+.environment-device-icon.air {
+  color: #4f9ba7;
+  background: #edf7fa;
+}
+.environment-device-open {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.environment-sensor-values {
+  display: grid;
+  grid-template-columns: auto 1fr auto 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.environment-measurement-icon {
+  margin-top: 3px;
+}
+.environment-measurement-icon.warm {
+  color: #eda652;
+}
+.environment-measurement-icon.cool {
+  color: #5aaec3;
+}
+.environment-reading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.environment-reading > span {
+  color: var(--muted, #8aa2ad);
+  font-size: 12px;
+}
+.environment-reading > strong {
+  font-size: clamp(23px, 2.6vw, 32px);
+  font-weight: 500;
+  line-height: 1.25;
+  color: #204e59;
+  overflow-wrap: anywhere;
+}
+.environment-reading > strong > small {
+  font-size: 12px;
+  color: #819aa6;
+  margin-left: 5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.environment-reading-time {
+  color: #91a5ad;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.environment-air-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 20px;
+}
+.environment-air-values .environment-reading + .environment-reading {
+  border-left: 1px solid #edf2f4;
+  padding-left: 20px;
+}
+.environment-trends {
+  position: relative;
+  overflow: visible;
+}
+.environment-trends-toolbar {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin: 24px 0 8px;
+}
+.environment-chart-legend {
+  display: flex;
+  gap: 16px 28px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.environment-chart-legend > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 0;
+  padding: 3px 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  min-width: 0;
+  max-width: 240px;
+}
+.environment-chart-legend > button > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.environment-chart-legend > button > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  min-width: 0;
+}
+.environment-chart-legend b {
+  font-size: 12px;
+  font-weight: 400;
+  width: 100%;
+  overflow-wrap: anywhere;
+  color: #6f8891;
+}
+.environment-chart-legend strong {
+  font-size: 20px;
+  font-weight: 600;
+}
+.environment-chart-legend small {
+  font-size: 11px;
+  font-weight: 400;
+  color: #8ba0a9;
+}
+.environment-chart-legend > button.is-hidden {
+  opacity: 0.4;
+}
+.environment-chart-legend > button:focus-visible {
+  outline: 2px solid var(--accent, #0db98d);
+  outline-offset: 5px;
+  border-radius: 5px;
+}
+.environment-metric-select {
+  width: 156px;
+  flex-shrink: 0;
+}
+.environment-metric-select .select-trigger {
+  background: #f2f6f5;
+  border: 0;
+  border-radius: 22px;
+  font-weight: 600;
+  min-height: 43px;
+}
+.environment-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 210px;
+  margin-top: 12px;
+  overflow: visible;
+}
+.environment-chart-wrap {
+  position: relative;
+}
+.environment-chart-wrap .environment-chart {
+  cursor: crosshair;
+}
+.environment-chart:focus-visible {
+  outline: 1px solid var(--border);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.environment-chart-tooltip {
+  position: absolute;
+  z-index: 5;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 170px;
+  max-width: min(260px, 90%);
+  padding: 12px 16px;
+  border: 1px solid #e4ebed;
+  border-radius: 12px;
+  background: #fff;
+  color: #294d59;
+  box-shadow: 0 6px 22px #203b481a;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.environment-chart-tooltip time,
+.environment-chart-tooltip small {
+  color: #82949d;
+  font-size: 10px;
+}
+.environment-chart-tooltip strong {
+  font-size: 21px;
+  font-weight: 600;
+  margin: 3px 0;
+}
+.environment-chart-tooltip strong small {
+  font-size: 11px;
+  font-weight: 400;
+}
+[data-theme='dark'] .environment-chart-tooltip time,
+[data-theme='dark'] .environment-chart-tooltip small {
+  color: #aaa;
+}
+.environment-chart text {
+  font-family: inherit;
+  font-size: 12px;
+  fill: #8ea2aa;
+}
+.environment-chart circle:hover {
+  r: 5;
+  stroke: white;
+  stroke-width: 2;
+}
+.environment-chart-loading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #8ba0a9;
+  font-size: 12px;
+  margin: 14px 0;
+}
+@media (max-width: 820px) {
+  .environment-trends-toolbar {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .environment-metric-select {
+    order: -1;
+    margin-left: auto;
+  }
+  .environment-chart-legend {
+    gap: 12px 20px;
+    width: 100%;
+  }
+  .environment-device-card {
+    padding: 20px;
+  }
+  .environment-chart {
+    min-height: 170px;
+  }
+}
+@media (max-width: 480px) {
+  .environment-trends > .section-heading {
+    align-items: flex-start;
+    gap: 12px;
+    flex-direction: column;
+  }
+  .environment-sensor-values {
+    gap: 8px;
+  }
+  .environment-chart-legend strong {
+    font-size: 17px;
+  }
+}
