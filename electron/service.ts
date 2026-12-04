@@ -4,8 +4,9 @@ import { deviceDiagnostic } from '../shared/diagnostics';
 import {
   scheduledPowerProperties,
   validateDailyTasks,
-  type DailyTask,
+  type ScheduledTask,
 } from '../shared/daily-tasks';
+import { automationActions, automationProperty, type AutomationAction } from '../shared/automation';
 import type { DailyTaskContext } from './daily-task-scheduler';
 import { selectSettings, captureSettings } from '../shared/scoped-settings';
 import { mergeSettingsDraft } from '../shared/settings-draft';
@@ -56,11 +57,13 @@ import { validateProperty, validateSettings, recoverSettings } from './validatio
 import { collectSamples, retention } from '../shared/analytics';
 import {
   dayStart,
+  energyDashboard,
   localDailyEnergy,
   mergeDailyEnergy,
   reconcileDailyEnergy,
 } from '../shared/energy';
 import { cloudDailyEnergy } from './energy-history';
+import { tariffCycleKey } from '../shared/tariff';
 import { MijiaClient } from './protocol';
 import type {
   AuthSession,
@@ -85,6 +88,7 @@ import {
 type LoginPollResult =
   { status: 'waiting' | 'expired' } | { status: 'success'; snapshot: Snapshot };
 type AccountProfile = NonNullable<Snapshot['account']>;
+type ControlBoundary = { signal: AbortSignal; beforeWrite: () => void };
 type CameraVerification = { device: Device; assertCurrent: () => void };
 type DeviceReadOptions = {
   loadSpec?: () => Promise<DeviceSpec>;
@@ -1478,7 +1482,7 @@ export class HomeService {
     });
   }
 
-  async setProperty(request: DevicePropertyRequest): Promise<Device> {
+  async setProperty(request: DevicePropertyRequest, boundary?: ControlBoundary): Promise<Device> {
     if (!request || typeof request.did !== 'string') throw new Error('设备请求无效');
     const generation = this.generation;
     return this.serialized(request.did, async () => {
@@ -1500,11 +1504,11 @@ export class HomeService {
       }
       this.requireLive();
       const spec = this.specs.get(device.did)!;
-      await this.client.writeProperty(
-        { did: device.did, siid: property.siid, piid: property.piid },
-        request.value,
-        spec.properties.find((item) => item.key === property.key)!,
-      );
+      const query = { did: device.did, siid: property.siid, piid: property.piid };
+      const definition = spec.properties.find((item) => item.key === property.key)!;
+      if (boundary)
+        await this.client.writeScheduledProperty(query, request.value, definition, boundary);
+      else await this.client.writeProperty(query, request.value, definition);
       this.assertCurrent(generation, '家庭已切换，操作结果请在原家庭中核对');
       if (!property.access.includes('read')) {
         this.notice('设置已提交', '此属性不支持读取，暂时无法确认实际结果。', 'warning');
@@ -1562,7 +1566,13 @@ export class HomeService {
     });
   }
 
-  async invokeAction(did: string, siid: number, aiid: number, input: unknown[]): Promise<Device> {
+  async invokeAction(
+    did: string,
+    siid: number,
+    aiid: number,
+    input: unknown[],
+    boundary?: ControlBoundary,
+  ): Promise<Device> {
     const generation = this.generation;
     return this.serialized(did, async () => {
       this.assertCurrent(generation, '家庭已切换，请重新操作');
@@ -1600,7 +1610,8 @@ export class HomeService {
       }
       this.requireLive();
       const spec = this.specs.get(did)!;
-      if (target !== null && typeof this.client.controlSpeaker === 'function')
+      boundary?.beforeWrite();
+      if (!boundary && target !== null && typeof this.client.controlSpeaker === 'function')
         await this.client.controlSpeaker(did, target ? 'play' : 'pause');
       else
         await this.client.runAction(
@@ -1608,6 +1619,7 @@ export class HomeService {
           input,
           spec.actions.find((item) => item.siid === siid && item.aiid === aiid)!,
           spec,
+          boundary,
         );
       this.assertCurrent(generation, '家庭已切换，操作结果请在原家庭中核对');
       this.notice('动作已提交', '设备结果请刷新核对。');
@@ -1628,7 +1640,7 @@ export class HomeService {
     });
   }
 
-  async runScene(id: string): Promise<void> {
+  async runScene(id: string, boundary?: ControlBoundary): Promise<void> {
     const generation = this.generation;
     if (
       !this.snapshot.scenes.some(
@@ -1647,12 +1659,17 @@ export class HomeService {
       return;
     }
     this.requireLive();
-    await this.client.runScene(id, this.snapshot.homeId);
+    boundary?.beforeWrite();
+    await this.client.runScene(id, this.snapshot.homeId, boundary);
     this.assertCurrent(generation, '家庭已切换，场景结果请在原家庭中核对。');
     this.notice('场景已提交', '云端接受了执行请求，设备结果请刷新核对。');
   }
 
-  async runHomeAction(action: HomeAction, sceneId?: string): Promise<HomeActionResult> {
+  async runHomeAction(
+    action: HomeAction,
+    sceneId?: string,
+    boundary?: ControlBoundary,
+  ): Promise<HomeActionResult> {
     if (!Object.hasOwn(HOME_ACTIONS, action)) throw new Error('整屋快捷动作无效');
     if (sceneId !== undefined && (typeof sceneId !== 'string' || !sceneId || sceneId.length > 200))
       throw new Error('场景无效');
@@ -1660,10 +1677,11 @@ export class HomeService {
     const generation = this.generation;
     const pending = this.homeActionTask;
     if (pending && pending.generation === generation) {
-      if (pending.action === action && pending.sceneId === sceneId) return pending.task;
+      if (!boundary && pending.action === action && pending.sceneId === sceneId)
+        return pending.task;
       throw new Error('另一个整屋动作正在执行，请稍后再试。');
     }
-    const task = this.executeHomeAction(action, sceneId, generation);
+    const task = this.executeHomeAction(action, sceneId, generation, boundary);
     const operation = { generation, action, sceneId, task };
     this.homeActionTask = operation;
     try {
@@ -1677,10 +1695,11 @@ export class HomeService {
     action: HomeAction,
     sceneId: string | undefined,
     generation: number,
+    boundary?: ControlBoundary,
   ): Promise<HomeActionResult> {
     if (action === 'scene') {
       if (!sceneId) throw new Error('请选择要执行的米家场景');
-      await this.runScene(sceneId);
+      await this.runScene(sceneId, boundary);
       this.assertCurrent(generation, '家庭已切换，场景结果请在原家庭中核对。');
       return { succeeded: 1, failed: 0, message: '米家场景已提交，设备结果请刷新核对。' };
     }
@@ -1700,6 +1719,7 @@ export class HomeService {
     let succeeded = 0,
       failed = 0;
     for (const light of lights) {
+      boundary?.beforeWrite();
       this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
       try {
         if (!light.online) {
@@ -1717,12 +1737,15 @@ export class HomeService {
           const off = switchValues(property)![0];
           if (property.status === 'ok' && Object.is(property.value, off)) continue;
           this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
-          await this.setProperty({
-            did: light.did,
-            siid: property.siid,
-            piid: property.piid,
-            value: off,
-          });
+          await this.setProperty(
+            {
+              did: light.did,
+              siid: property.siid,
+              piid: property.piid,
+              value: off,
+            },
+            boundary,
+          );
           this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
         }
         succeeded++;
@@ -1847,7 +1870,55 @@ export class HomeService {
     await this.invokeAction(did, action.siid, action.aiid, input);
   }
 
-  async executeDailyTask(input: DailyTask, context: DailyTaskContext): Promise<void> {
+  async executeAutomation(
+    accountId: string,
+    homeId: string,
+    actions: AutomationAction[],
+    context: DailyTaskContext,
+  ): Promise<void> {
+    const generation = this.generation;
+    const current = () => {
+      context.assertDue();
+      if (context.signal.aborted) throw new Error('自动化已取消');
+      this.assertCurrent(generation);
+      this.requireLive();
+      if (this.snapshot.account?.id !== accountId || this.snapshot.homeId !== homeId)
+        throw new Error('自动化对应的账号或家庭未连接');
+    };
+    const boundary = { signal: context.signal, beforeWrite: current };
+    for (const action of actions) {
+      current();
+      if (action.kind === 'scene') {
+        await this.runScene(action.sceneId, boundary);
+      } else if (action.kind === 'home') {
+        const result = await this.runHomeAction(action.action, undefined, boundary);
+        if (result.failed) throw new Error('家庭快捷动作有设备未确认');
+      } else {
+        const device = await this.getDevice(action.did);
+        current();
+        if (!device.online || device.homeId !== homeId || device.model !== action.model)
+          throw new Error('自动化设备已变化或离线');
+        if (action.kind === 'property') {
+          const property = device.properties.find(
+            (p) => p.siid === action.siid && p.piid === action.piid,
+          );
+          if (!property || !automationProperty(device, property))
+            throw new Error('自动化属性已不可用');
+          if (property.status !== 'ok' || !Object.is(property.value, action.value))
+            await this.setProperty(action, boundary);
+        } else {
+          const allowed = automationActions(device).some(
+            (a) => a.siid === action.siid && a.aiid === action.aiid,
+          );
+          if (!allowed) throw new Error('自动化设备动作已不可用');
+          await this.invokeAction(device.did, action.siid, action.aiid, [], boundary);
+        }
+      }
+      current();
+    }
+  }
+
+  async executeDailyTask(input: ScheduledTask, context: DailyTaskContext): Promise<void> {
     const task = validateDailyTasks([input])[0];
     const generation = this.generation;
     const current = () => {
@@ -1863,6 +1934,11 @@ export class HomeService {
         throw new Error('定时任务对应账号未连接');
     };
     current();
+    if (task.action === 'operations')
+      return this.executeAutomation(task.accountId, task.homeId, task.actions, {
+        signal: context.signal,
+        assertDue: current,
+      });
     await this.serialized(task.did, async () => {
       current();
       const homes = await this.client.listHomes();
@@ -2120,6 +2196,8 @@ export class HomeService {
       if (generation === this.generation) throw error;
     });
     if (generation !== this.generation) return [];
+    await this.checkEnergyBudget(generation, result, data).catch(() => {});
+    if (generation !== this.generation) return [];
     const deviceIds = new Set(devices.map((device) => device.did));
     return result.filter(
       (point) => deviceIds.has(point.did) && point.at >= now - days * 86_400_000,
@@ -2158,7 +2236,7 @@ export class HomeService {
 
     const signature = JSON.stringify([Math.floor(now / 86_400_000), points]);
     if (this.sampleSignatures.get(key) === signature) return;
-    await this.store.update<HistoryPoint[]>(key, [], (history) => {
+    const history = await this.store.update<HistoryPoint[]>(key, [], (history) => {
       this.assertCurrent(generation);
       return retention([...history, ...points], now);
     });
@@ -2167,5 +2245,62 @@ export class HomeService {
     this.sampleSignatures.set(key, signature);
     while (this.sampleSignatures.size > 20)
       this.sampleSignatures.delete(this.sampleSignatures.keys().next().value!);
+    if (this.snapshot.settings.energyBudgets?.[orderScope(this.snapshot)]) {
+      try {
+        const daily = await this.store.read<DailyEnergyPoint[]>(
+          `daily-energy-${this.scope()}.json`,
+          [],
+          { strict: true },
+        );
+        if (generation === this.generation)
+          await this.checkEnergyBudget(
+            generation,
+            reconcileDailyEnergy(daily, localDailyEnergy(history, this.snapshot.devices, now), now),
+            history,
+          );
+      } catch {
+        // Budget notification depends on readable records and a durable monthly receipt.
+      }
+    }
+  }
+
+  private async checkEnergyBudget(
+    generation: number,
+    daily: DailyEnergyPoint[],
+    history: HistoryPoint[],
+  ) {
+    if (generation !== this.generation || this.snapshot.mode !== 'live' || !this.snapshot.homeId)
+      return;
+    const { devices, settings } = this.snapshot;
+    const scope = orderScope(this.snapshot);
+    const budget = settings.energyBudgets?.[scope];
+    if (!budget) return;
+    const now = Date.now();
+    const { monthCost } = energyDashboard(
+      devices,
+      daily,
+      settings.electricityPrice,
+      now,
+      settings.electricityTariff,
+      history,
+      scope,
+    );
+    if (monthCost === null || monthCost < (budget.amount * budget.threshold) / 100) return;
+    const month = tariffCycleKey(now, 'month');
+    let notify = false;
+    await this.store.update(`energy-budget-${this.scope()}.json`, '', (prior) => {
+      this.assertCurrent(generation);
+      if (typeof prior !== 'string' || (prior && !/^\d{4}-\d{2}$/.test(prior)))
+        throw new Error('预算记录无效');
+      if (prior >= month || this.snapshot.settings.energyBudgets?.[scope] !== budget) return prior;
+      notify = true;
+      return month;
+    });
+    if (notify && generation === this.generation)
+      this.notice(
+        '电费预算提醒',
+        `本月已记录用电估算费用 ${monthCost.toFixed(2)} 元，达到 ${budget.threshold}% 预算阈值。`,
+        'warning',
+      );
   }
 }

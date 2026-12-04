@@ -105,7 +105,9 @@ export type { HomeAction, HomeActionResult, HomeActionShortcut } from './home-ac
 import type { HomeAction, HomeActionResult, HomeActionShortcut } from './home-actions';
 export interface Settings {
   dailyTasksEnabled?: boolean;
-  dailyTasks?: import('./daily-tasks').DailyTask[];
+  dailyTasks?: import('./daily-tasks').ScheduledTask[];
+  windowsAutomationEnabled?: boolean;
+  windowsRules?: import('./automation').WindowsRule[];
   traySpeakerTargets?: Record<string, string>;
   maintenanceAlerts?: { enabled: boolean; battery: number; consumable: number };
   scopedPreferences?: import('./scoped-settings').ScopedPreferences;
@@ -122,6 +124,7 @@ export interface Settings {
   electricityPrice: number;
   zoom: number;
   autoStart: boolean;
+  checkUpdatesOnStart?: boolean;
   silentStart: boolean;
   closeToTray: boolean;
   defaultHomeId: string;
@@ -129,11 +132,13 @@ export interface Settings {
   roomOrders: Record<string, string[]>;
   statusOrders: Record<string, string[]>;
   traySceneIds: Record<string, string[]>;
+  trayCameraIds?: Record<string, string[]>;
   sceneOrders?: Record<string, string[]>;
   trayShortcutOrders: Record<string, string[]>;
   trayColumns: 1 | 2;
   deviceOrders: Record<string, string[]>;
   energyOrders: Record<string, string[]>;
+  energyBudgets?: Record<string, { amount: number; threshold: number }>;
   controlOrders: Record<string, string[]>;
   environmentSources: Record<string, { temperature: string; humidity: string }>;
   weatherCity: string;
@@ -197,6 +202,8 @@ export interface DevicePropertyRequest {
   value: unknown;
 }
 export interface Bridge {
+  releaseUpdate?(): Promise<{ version: string; notes: string } | undefined>;
+  openReleaseUpdate?(): Promise<void>;
   cameraCapabilities(did: string): Promise<CameraCapabilities>;
   dataFile(
     operation: 'environment' | 'energy' | 'backup-history' | 'restore-history',

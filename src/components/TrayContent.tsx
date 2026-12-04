@@ -1,4 +1,4 @@
-import { ArrowUpRight, Columns2, Layers, List, Star, WifiOff } from 'lucide-react';
+import { ArrowUpRight, Camera, Columns2, Layers, List, Star, WifiOff } from 'lucide-react';
 import { useState, type ReactNode, type ComponentProps } from 'react';
 import type { Device, Scene } from '../../shared/types';
 import { bridge } from '../bridge';
@@ -30,6 +30,8 @@ export function TrayContent({
   cards,
   loginCTA,
   runScene,
+  cameras = [],
+  onOpenCamera,
 }: Pick<ComponentProps<typeof DeviceControls>, 'busy' | 'onWrite' | 'onAction' | 'onVoice'> & {
   onOpenMusic: (device: Device) => void;
   connected: boolean;
@@ -45,6 +47,8 @@ export function TrayContent({
   cards: (d: Device) => ReactNode;
   loginCTA: ReactNode;
   runScene: (s: Scene) => void;
+  cameras?: Device[];
+  onOpenCamera?: (device: Device) => void;
 }) {
   const [sorting, setSorting] = useState(false);
   const [dragged, setDragged] = useState('');
@@ -105,6 +109,27 @@ export function TrayContent({
               )}
             </SpeakerControls>
           )}
+        </section>
+      )}
+      {!!cameras.length && (
+        <section className="panel tray-scenes" aria-label="托盘摄像头">
+          <SectionHeading title="摄像头" />
+          <div className="tray-scene-list">
+            {cameras.map((device) => (
+              <button
+                key={device.did}
+                disabled={busy || !device.online}
+                onClick={() => onOpenCamera?.(device)}
+              >
+                <Camera size={17} />
+                <span>
+                  {device.name}
+                  {device.online ? '' : ' · 离线'}
+                </span>
+                <ArrowUpRight size={14} />
+              </button>
+            ))}
+          </div>
         </section>
       )}
       <section className="panel tray-scenes">

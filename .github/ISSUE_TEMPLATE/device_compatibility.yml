@@ -1,0 +1,38 @@
+name: 设备兼容性反馈
+description: 报告设备的支持或不兼容情况
+body:
+  - type: markdown
+    attributes:
+      value: 请脱敏后提交截图和高级诊断报告。请勿上传登录凭据、Token、密钥、完整日志、个人目录或家庭信息。
+  - type: input
+    id: app-version
+    attributes:
+      label: 软件版本
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows 版本
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备名称、MIoT Model 和固件版本
+  - type: textarea
+    id: steps
+    attributes:
+      label: 问题描述及复现步骤
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: 预期行为和实际行为
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏诊断报告及截图

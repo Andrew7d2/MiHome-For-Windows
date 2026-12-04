@@ -5,6 +5,7 @@ import { validateElectricityTariff } from '../shared/tariff';
 import { acceleratorKey, validateHomeActionShortcuts } from '../shared/home-actions';
 import { normalizePageOrder } from '../shared/page-order';
 import { validateDailyTasks } from '../shared/daily-tasks';
+import { validateWindowsRules } from '../shared/automation';
 import { validateTraySpeakerTargets } from '../shared/tray-speaker';
 export function validateProperty(p: PropertyView, value: unknown): void {
   if (!p.access.includes('write')) throw new Error('此属性只读');
@@ -31,6 +32,41 @@ export function validateSettings(raw: unknown): Settings {
   const r = raw as Record<string, unknown>;
   const s = { ...defaultSettings };
   s.dailyTasks = validateDailyTasks(r.dailyTasks);
+  s.windowsRules = validateWindowsRules(r.windowsRules);
+  if (r.energyBudgets !== undefined) {
+    const budgets = r.energyBudgets;
+    if (
+      !budgets ||
+      typeof budgets !== 'object' ||
+      Array.isArray(budgets) ||
+      Object.keys(budgets).length > 500
+    )
+      throw new Error('用电预算设置无效');
+    s.energyBudgets = Object.fromEntries(
+      Object.entries(budgets).map(([scope, value]) => {
+        let key: unknown;
+        try {
+          key = JSON.parse(scope);
+        } catch {}
+        const { amount, threshold } = value ?? {};
+        if (
+          !Array.isArray(key) ||
+          key.length !== 2 ||
+          !key.every((id) => typeof id === 'string' && id.length <= 200 && id) ||
+          typeof amount !== 'number' ||
+          !Number.isFinite(amount) ||
+          amount < 1 ||
+          amount > 1_000_000 ||
+          typeof threshold !== 'number' ||
+          !Number.isInteger(threshold) ||
+          threshold < 1 ||
+          threshold > 100
+        )
+          throw new Error('用电预算设置无效');
+        return [scope, { amount, threshold }];
+      }),
+    );
+  }
   if (r.dailyTasksEnabled !== undefined) {
     if (typeof r.dailyTasksEnabled !== 'boolean') throw new Error('每日任务总开关无效');
     s.dailyTasksEnabled = r.dailyTasksEnabled;
@@ -164,6 +200,8 @@ export function validateSettings(raw: unknown): Settings {
   }
   for (const key of [
     'autoStart',
+    'checkUpdatesOnStart',
+    'windowsAutomationEnabled',
     'silentStart',
     'closeToTray',
     'systemNotifications',
@@ -194,6 +232,7 @@ export function validateSettings(raw: unknown): Settings {
     'roomOrders',
     'statusOrders',
     'traySceneIds',
+    'trayCameraIds',
     'trayShortcutOrders',
     'sceneOrders',
   ] as const) {

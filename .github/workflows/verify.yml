@@ -53,10 +53,13 @@ jobs:
           $runtimeHash = (Get-FileHash -LiteralPath 'vendor/go2rtc/go2rtc.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($runtimeHash -ne '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b') { throw 'Camera runtime checksum mismatch.' }
       - run: pnpm verify
-      - run: node scripts/check-portable-config.mjs
-      - run: pnpm package:app
+      - run: pnpm audit
+      - run: pnpm package
+      - run: pnpm test:package
       - name: Packaged UI regressions using an isolated demo profile
         run: node scripts/desktop-test.mjs --packaged
+      - name: Windows and scheduled rule editor regression
+        run: node scripts/daily-tasks-ui-test.mjs
       - name: Archive the compiled Windows application
         shell: pwsh
         run: Compress-Archive -LiteralPath 'release/win-unpacked' -DestinationPath 'release/MiHome-Windows-ci-win-x64.zip'

@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef AppVersion
-  #define AppVersion "2.2.0.10"
+  #define AppVersion "2.3.0.0"
 #endif
 #ifndef RepoRoot
   #define RepoRoot ".."
@@ -94,7 +94,9 @@ begin
       if (CompareText(Trim(Command), Executable) = 0) or
          (CompareText(Trim(Command), QuotedExecutable) = 0) or
          (CompareText(Trim(Command), Executable + ' --start-minimized') = 0) or
-         (CompareText(Trim(Command), QuotedExecutable + ' --start-minimized') = 0) then
+         (CompareText(Trim(Command), QuotedExecutable + ' --start-minimized') = 0) or
+         (CompareText(Trim(Command), Executable + ' --start-minimized --windows-login') = 0) or
+         (CompareText(Trim(Command), QuotedExecutable + ' --start-minimized --windows-login') = 0) then
         RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MiHome-Windows');
     end;
   end;

@@ -7,6 +7,8 @@ import { MaintenancePanel } from '../components/MaintenancePanel';
 import type { PageContext } from './types';
 import { orderScope } from '../../shared/device-ui';
 import { tariffCaveat } from '../../shared/tariff';
+import { EnergyPeriods } from '../components/EnergyPeriods';
+import type { Settings } from '../../shared/types';
 
 export function EnvironmentPage({
   connected,
@@ -61,6 +63,7 @@ export function EnergyPage({
   openDevice,
   onEnergyOrder,
   orderBusy,
+  saveSettings,
   disconnected,
 }: Pick<
   PageContext,
@@ -78,7 +81,7 @@ export function EnergyPage({
   | 'onEnergyOrder'
   | 'orderBusy'
   | 'disconnected'
->) {
+> & { saveSettings: (settings: Settings) => Promise<void> }) {
   return connected ? (
     <>
       <div className="page-intro">
@@ -120,6 +123,15 @@ export function EnergyPage({
           scope={orderScope(snapshot)}
         />
       </EnergyDashboard>
+      <EnergyPeriods
+        key={orderScope(snapshot)}
+        scope={orderScope(snapshot)}
+        settings={snapshot.settings}
+        devices={devices}
+        daily={dailyEnergy}
+        history={history}
+        save={saveSettings}
+      />
       <p className="data-footnote">
         历史为应用采集或云端返回的真实记录；没有数据的时间段不会补造。电价可在设置中修改。
       </p>

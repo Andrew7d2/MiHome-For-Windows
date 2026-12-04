@@ -53,6 +53,7 @@ export function PageContent(props: PageContentProps) {
           snapshot={props.snapshot}
           busy={props.busy}
           onOpen={props.openSecurityCamera}
+          onSave={props.settingsActions.save}
         />
       ) : (
         <section className="panel">{props.disconnected}</section>
@@ -60,7 +61,7 @@ export function PageContent(props: PageContentProps) {
     case 'environment':
       return <EnvironmentPage {...props} />;
     case 'energy':
-      return <EnergyPage {...props} />;
+      return <EnergyPage {...props} saveSettings={props.settingsActions.save} />;
     case 'consumables':
       return <ConsumablesPage {...props} />;
     case 'account':

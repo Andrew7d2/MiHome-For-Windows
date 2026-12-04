@@ -20,6 +20,6 @@ node scripts/package-portable.mjs linux x64
 
 `.github/workflows/verify.yml` 在推送或 PR 时运行锁定依赖安装、`pnpm verify`、固定哈希摄像头组件检查、Windows 打包与使用独立演示配置的 Playwright 桌面回归。若 Git checkout 不含视频可执行文件，CI 显式调用 `scripts/fetch-camera-runtime.ps1` 下载固定版本并验证固定的归档和可执行文件 SHA256；不是安装依赖时自动下载。源码交付包可以继续携带已校验的 runtime，方便离线构建。上传的工件仅为编译后的 Windows 应用 ZIP 和演示 UI 截图，保存七天；不上传用户目录或测试配置目录，不使用真实账号，不自动发布、不生成 GitHub Release、不接入自动更新。GitHub token 只有仓库内容只读权限。
 
-在 GitHub 手动触发工作流时勾选 `experimental`，额外在原生 macOS/Linux runner 上尝试生成实验包；这属于构建验证，仍不代表真实设备功能通过。当前工作区没有连接此项目的 Git 远程，因此没有实际触发 GitHub Actions。
+2.3.0.0 的 Windows 作业还检查依赖漏洞、编译安装包、校验打包内容，并验证扩展定时任务和 Windows 规则编辑器。GitHub 手动触发工作流时可勾选 `experimental`，在原生 macOS/Linux runner 上生成实验包。本轮在本地验证，远程运行结果以 GitHub Actions 记录为准。
 
 测试入口继续使用现有 `pnpm test`（Node.js 逻辑测试）、`pnpm test:desktop`（Playwright 桌面回归）和 `pnpm verify`（格式、类型、逻辑测试）。无需引入第二套单元测试框架。

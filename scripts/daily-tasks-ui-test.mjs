@@ -81,6 +81,34 @@ try {
   await page.reload();
   await section.waitFor();
   assert.equal(await section.getByRole('checkbox').count(), 0);
+  const automation = page.getByRole('region', { name: 'Windows 本地自动化', exact: true });
+  assert.equal(
+    await automation.getByRole('checkbox', { name: '启用 Windows 本地自动化' }).isChecked(),
+    false,
+  );
+  await automation.getByRole('button', { name: '新增自动化' }).click();
+  await automation.getByLabel('规则名称').fill('锁屏时关灯');
+  await automation.getByRole('button', { name: '保存规则' }).click();
+  await automation.getByText('请填写名称并添加至少一个动作。').waitFor();
+  await automation.getByLabel('执行动作').selectOption({ label: '全关灯' });
+  await automation.getByRole('button', { name: '添加动作' }).click();
+  await automation.getByRole('button', { name: '保存规则' }).click();
+  await automation.getByText('锁屏时关灯').waitFor();
+  await automation.getByRole('button', { name: '编辑' }).click();
+  await automation.getByLabel('规则名称').fill('放弃这次改动');
+  await automation.getByRole('button', { name: '取消编辑' }).click();
+  await automation.getByText('锁屏时关灯').waitFor();
+  const expanded = page.getByRole('region', { name: '扩展定时任务', exact: true });
+  await expanded.getByRole('button', { name: '新增扩展定时任务' }).click();
+  await expanded.getByLabel('规则名称').fill('周末定时动作');
+  await expanded.getByLabel('重复方式').selectOption('weekends');
+  await expanded.getByRole('button', { name: '添加动作' }).click();
+  await expanded.getByRole('button', { name: '保存规则' }).click();
+  await expanded.getByText('周末定时动作').waitFor();
+  assert.equal(
+    await page.evaluate(() => window.dailyFixture.snapshot.settings.dailyTasks[0].repeat),
+    'weekends',
+  );
   assert.deepEqual(errors, []);
   console.log('daily tasks explicit save, edit, cancel and deletion passed');
 } finally {

@@ -82,6 +82,24 @@ export function collectSamples(devices: Device[], at: number): HistoryPoint[] {
   const result: HistoryPoint[] = [];
   for (const device of devices) {
     if (!device.online || !device.did) continue;
+    const standbyAt = device.properties
+      .filter(
+        (p) =>
+          /^(status|working-status|work-status|running-status|operation-state|power-state)$/.test(
+            p.name,
+          ) &&
+          p.status === 'ok' &&
+          p.access.includes('read') &&
+          p.values?.some(
+            (item) =>
+              item.value === p.value &&
+              /^(stand[ -]?by|待机|待机中)$/i.test(item.description.trim()),
+          ) &&
+          finite(p.updatedAt) &&
+          p.updatedAt <= at &&
+          at - p.updatedAt <= MAX_METER_GAP_MS,
+      )
+      .map((p) => p.updatedAt!);
     const seen = new Set<string>();
     for (const prop of device.properties) {
       if (prop.status !== 'ok' || !prop.access.includes('read') || !finite(prop.value)) continue;
@@ -107,6 +125,18 @@ export function collectSamples(devices: Device[], at: number): HistoryPoint[] {
       if (!key || seen.has(key) || !Number.isFinite(value)) continue;
       seen.add(key);
       result.push({ at: prop.updatedAt, did: device.did, key, value, source: 'local' });
+      if (
+        key === 'power' &&
+        value >= 0 &&
+        standbyAt.some((time) => Math.abs(time - prop.updatedAt!) <= 5000)
+      )
+        result.push({
+          at: prop.updatedAt,
+          did: device.did,
+          key: 'power-standby',
+          value,
+          source: 'local',
+        });
     }
   }
   return result;

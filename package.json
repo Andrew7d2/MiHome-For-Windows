@@ -1,7 +1,7 @@
 {
   "name": "mihome-windows",
   "productName": "MiHome-Windows",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "TypeScript 米家 Windows 桌面客户端",
   "author": "MiHome-Windows contributors",
@@ -20,7 +20,7 @@
     "test:package": "node scripts/verify-package.mjs",
     "verify": "pnpm format:check && pnpm typecheck && pnpm test && pnpm check:portable",
     "package:app": "pnpm build && electron-builder --win --dir --x64",
-    "package": "pnpm package:app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1 && pnpm package:source",
+    "package": "pnpm package:app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1 && pnpm package:source && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-checksums.ps1",
     "package:source": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-source.ps1",
     "test:unit": "tsx --test tests/*.test.ts tests/*.test.mjs",
     "test:ui": "node scripts/desktop-test.mjs --packaged",
@@ -67,8 +67,8 @@
     ],
     "extraResources": [
       {
-        "from": "dist-electron/app-icon-2.2.0.10.ico",
-        "to": "app-icon-2.2.0.10.ico"
+        "from": "dist-electron/app-icon-2.3.0.0.ico",
+        "to": "app-icon-2.3.0.0.ico"
       },
       {
         "from": "vendor/go2rtc/go2rtc.exe",
@@ -80,11 +80,12 @@
       }
     ],
     "win": {
-      "icon": "dist-electron/app-icon-2.2.0.10.ico",
+      "icon": "dist-electron/app-icon-2.3.0.0.ico",
       "signExecutable": false
     },
-    "buildVersion": "2.2.0.10",
-    "buildNumber": "10"
+    "buildVersion": "2.3.0.0",
+    "buildNumber": "0"
   },
-  "releaseVersion": "2.2.0.10"
+  "releaseVersion": "2.3.0.0",
+  "releaseRepository": "Andrew7d2/MiHome-For-Windows"
 }

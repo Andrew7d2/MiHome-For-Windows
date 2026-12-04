@@ -198,6 +198,11 @@ try {
   await closeDrawer();
 
   await navigate('设置');
+  const settingsSearch = page.getByRole('searchbox', { name: '搜索设置' });
+  await settingsSearch.fill('GitHub');
+  await page.getByRole('button', { name: '启动时自动检查更新', exact: true }).click();
+  await page.locator('#check-updates-on-start').waitFor();
+  await settingsSearch.fill('');
   await navigate('设备');
   await page.getByPlaceholder('搜索设备名称、型号或房间').fill('');
   await page.getByRole('button', { name: '调整顺序', exact: true }).click();

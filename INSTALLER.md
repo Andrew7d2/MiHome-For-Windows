@@ -1,6 +1,6 @@
-# MiHome-Windows 2.2.0.10 安装说明
+# MiHome-Windows 2.3.0.0 安装说明
 
-运行 `MiHome-Windows-2.2.0.10-Setup-x64.exe`，选择安装目录和桌面快捷方式。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\MiHome-Windows`。升级沿用原目录、账号和设置。安装前从托盘退出旧程序。
+运行 `MiHome-Windows-2.3.0.0-Setup-x64.exe`，选择安装目录和桌面快捷方式。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\MiHome-Windows`。升级沿用原目录、账号和设置。安装前从托盘退出旧程序。
 
 安装完成时自动检查摄像头网络规则。首次配置会出现 Windows 管理员确认，只允许应用和视频组件的本地子网 UDP 通信，不关闭防火墙。规则持久保存，日常启动保持普通权限；取消授权后，首次本地播放可再次请求。现有规则若被修改则提示检查，不静默覆盖。卸载只移除本安装路径所属的规则。
 
@@ -23,7 +23,7 @@ pnpm package
 pnpm test:package
 ```
 
-安装 EXE 和完整源码 ZIP 会一起生成到项目根目录的 `release`。可用 `pnpm package:source` 单独生成源码 ZIP。
+安装 EXE、完整源码 ZIP 和 SHA-256 校验文本会一起生成到项目根目录的 `release`。可用 `pnpm package:source` 单独生成源码 ZIP。用户可在设置中开启启动更新检测，并从提示打开公开发布页。
 
 缺少固定视频组件时运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-camera-runtime.ps1`，脚本校验固定源码、使用锁定依赖重建并校验组件 SHA-256；详见 `vendor/go2rtc/BUILD.md`。源码 ZIP 已包含组件，普通安装用户不需要 Go。`pnpm test:desktop -- --packaged` 使用隔离演示数据进行桌面回归；不会向实际设备发送操作。
 

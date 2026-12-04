@@ -508,6 +508,18 @@ export default function App() {
               cards={(d) => card(d, true)}
               loginCTA={loginCTA}
               runScene={requestTrayScene}
+              cameras={devices.filter(
+                (device) =>
+                  device.kind === 'camera' &&
+                  device.homeId === snapshot.homeId &&
+                  snapshot.settings.trayCameraIds?.[orderScope(snapshot)]?.includes(device.did),
+              )}
+              onOpenCamera={(device) => {
+                setWeatherOpen(false);
+                setMessagesOpen(false);
+                setMusicDid(null);
+                void openDevice(device);
+              }}
             />
           ) : (
             <>
@@ -625,7 +637,7 @@ export default function App() {
         />
       )}
       <DetailDrawer
-        cameraPreview={page !== 'security'}
+        cameraPreview={trayMode || page !== 'security'}
         selectedRoom={selectedRoom}
         selectedDevice={selectedDevice}
         roomNames={roomNames}

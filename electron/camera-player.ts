@@ -93,6 +93,12 @@ export class CameraPlayer {
     const current = () =>
       this.generations.get(key) === ticket && scope === this.scope() && this.visible(owner);
     if (!current()) throw new Error('观看已取消。');
+    if (
+      [...this.sessions.values()].some(
+        (s) => s.owner !== owner && s.did === did && s.lens === lens && s.scope === scope,
+      )
+    )
+      throw new Error('此镜头正在另一个窗口播放，请先停止该画面。');
     if ([...this.sessions.values()].filter((s) => s.owner === owner).length >= 4)
       throw new Error('最多同时观看四个画面，请先停止一个画面。');
     const session: Playback = {

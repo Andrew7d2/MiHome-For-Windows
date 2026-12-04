@@ -1,4 +1,5 @@
 import { DailyTasksPanel } from '../components/DailyTasksSettings';
+import { AutomationSettings } from '../components/AutomationSettings';
 import type { Settings } from '../../shared/types';
 import { CloudMessages } from '../components/CloudMessages';
 import { HOME_ACTIONS, type HomeAction } from '../../shared/home-actions';
@@ -446,6 +447,12 @@ export function ScenesPage({
       )}
       <DailyTasksPanel
         key={orderScope(snapshot)}
+        snapshot={snapshot}
+        busy={busy}
+        save={saveDailyTasks}
+      />
+      <AutomationSettings
+        key={`windows:${orderScope(snapshot)}`}
         snapshot={snapshot}
         busy={busy}
         save={saveDailyTasks}

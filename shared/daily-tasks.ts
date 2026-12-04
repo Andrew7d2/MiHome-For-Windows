@@ -1,23 +1,34 @@
 import type { Device, PropertyView } from './types';
 import { switchValues } from './device-ui';
+import {
+  validateAutomationActions,
+  validateTaskRepeat,
+  type AutomationAction,
+  type TaskRepeat,
+} from './automation';
 
-export interface DailyTask {
+interface TaskBase {
   id: string;
   accountId: string;
   homeId: string;
-  did: string;
-  model: string;
-  siid: number;
-  piid: number;
   time: string;
-  action: 'on' | 'off';
+  repeat?: TaskRepeat;
   enabled: boolean;
   createdAt: number;
   name?: string;
   deviceName?: string;
 }
+export interface DailyTask extends TaskBase {
+  did: string;
+  model: string;
+  siid: number;
+  piid: number;
+  action: 'on' | 'off';
+}
+export type ScheduledTask =
+  DailyTask | (TaskBase & { action: 'operations'; actions: AutomationAction[] });
 export const MAX_DAILY_TASKS = 100;
-export function validateDailyTasks(raw: unknown): DailyTask[] {
+export function validateDailyTasks(raw: unknown): ScheduledTask[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw) || raw.length > MAX_DAILY_TASKS) throw new Error('每日定时任务格式无效');
   const ids = new Set<string>();
@@ -45,36 +56,44 @@ export function validateDailyTasks(raw: unknown): DailyTask[] {
     if (
       typeof task.time !== 'string' ||
       !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(task.time) ||
-      !['on', 'off'].includes(task.action as string) ||
       typeof task.enabled !== 'boolean' ||
-      !Number.isSafeInteger(task.siid) ||
-      Number(task.siid) < 1 ||
-      Number(task.siid) > 65535 ||
-      !Number.isSafeInteger(task.piid) ||
-      Number(task.piid) < 1 ||
-      Number(task.piid) > 65535 ||
       typeof task.createdAt !== 'number' ||
       !Number.isSafeInteger(task.createdAt) ||
       task.createdAt < 0 ||
       task.createdAt > 8_640_000_000_000_000
     )
       throw new Error('每日定时任务时间或动作无效');
-    const result: DailyTask = {
+    const base: TaskBase = {
       id,
       accountId,
       homeId,
+      time: task.time,
+      enabled: task.enabled,
+      createdAt: task.createdAt,
+      ...(task.repeat === undefined ? {} : { repeat: validateTaskRepeat(task.repeat) }),
+    };
+    for (const key of ['name', 'deviceName'] as const)
+      if (task[key] !== undefined) base[key] = text(key, 100);
+    if (task.action === 'operations')
+      return { ...base, action: task.action, actions: validateAutomationActions(task.actions) };
+    if (
+      (task.action !== 'on' && task.action !== 'off') ||
+      !Number.isSafeInteger(task.siid) ||
+      Number(task.siid) < 1 ||
+      Number(task.siid) > 65535 ||
+      !Number.isSafeInteger(task.piid) ||
+      Number(task.piid) < 1 ||
+      Number(task.piid) > 65535
+    )
+      throw new Error('定时任务动作无效');
+    return {
+      ...base,
       did: text('did'),
       model: text('model', 160),
       siid: Number(task.siid),
       piid: Number(task.piid),
-      time: task.time,
-      action: task.action as DailyTask['action'],
-      enabled: task.enabled,
-      createdAt: task.createdAt,
+      action: task.action,
     };
-    for (const key of ['name', 'deviceName'] as const)
-      if (task[key] !== undefined) result[key] = text(key, 100);
-    return result;
   });
 }
 

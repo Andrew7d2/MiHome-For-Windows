@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Settings, Snapshot } from '../../shared/types';
 import { mergeSettingsDraft, settingFieldName, settingsEqual } from '../../shared/settings-draft';
 import { orderScope } from '../../shared/device-ui';
-import { APP_VERSION } from '../../shared/version';
+import { APP_VERSION, RELEASE_REPOSITORY } from '../../shared/version';
+import { bridge } from '../bridge';
 import { SectionHeading } from './ui';
 import { HomeShortcutSettings } from './HomeShortcutSettings';
 import { validateHomeActionShortcuts } from '../../shared/home-actions';
@@ -38,6 +39,22 @@ export function SettingsPage({
   draftRevision?: number;
 }) {
   const [draft, setDraft] = useState(s.settings);
+  const settingsRoot = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState('');
+  const [release, setRelease] =
+    useState<Awaited<ReturnType<NonNullable<typeof bridge.releaseUpdate>>>>();
+  useEffect(() => {
+    let active = true;
+    void bridge
+      .releaseUpdate?.()
+      .then((value) => {
+        if (active) setRelease(value);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [base, setBase] = useState(s.settings);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -88,8 +105,54 @@ export function SettingsPage({
     setDraft({ ...draft, [key]: value });
   const pages = orderedNavigation(draft.pageOrder).filter((item) => item.id !== 'settings');
   const defaultPageOrder = settingsEqual(normalizePageOrder(draft.pageOrder), DEFAULT_PAGE_ORDER);
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const targets = terms.length
+    ? [
+        ...(settingsRoot.current?.querySelectorAll<HTMLElement>(
+          'label[for], section h2, section h3',
+        ) ?? []),
+      ]
+        .filter((item) => {
+          const words = [item.textContent, item.getAttribute('data-keywords')]
+            .join(' ')
+            .toLowerCase();
+          return terms.every((term) => words.includes(term));
+        })
+        .slice(0, 16)
+    : [];
   return (
-    <div className={`settings-page ${dirty ? 'settings-has-changes' : ''}`}>
+    <div ref={settingsRoot} className={`settings-page ${dirty ? 'settings-has-changes' : ''}`}>
+      <div className="settings-field">
+        <input
+          type="search"
+          aria-label="搜索设置"
+          placeholder="搜索设置"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {!!terms.length && (
+          <div aria-label="设置搜索结果">
+            {targets.length ? (
+              targets.map((target, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    target.scrollIntoView({ block: 'center' });
+                    if (target instanceof HTMLLabelElement)
+                      target.control?.focus({ preventScroll: true });
+                  }}
+                >
+                  {target.textContent}
+                </button>
+              ))
+            ) : (
+              <span role="status">没有匹配的设置</span>
+            )}
+          </div>
+        )}
+      </div>
       {!!s.settingsWarnings?.length && (
         <div className="settings-recovered" role="status">
           <b>部分设置已恢复默认</b>
@@ -134,6 +197,31 @@ export function SettingsPage({
             void save(latest.settings);
           }}
         >
+          <div className="settings-field">
+            <label htmlFor="check-updates-on-start" data-keywords="GitHub Release 版本 升级 SHA256">
+              启动时自动检查更新
+            </label>
+            <Toggle
+              id="check-updates-on-start"
+              checked={draft.checkUpdatesOnStart === true}
+              disabled={busy || !RELEASE_REPOSITORY}
+              onChange={(checked) => update('checkUpdatesOnStart', checked)}
+            />
+            {!RELEASE_REPOSITORY && <small>等待配置公开发布仓库</small>}
+          </div>
+          {release && (
+            <div className="settings-field">
+              <strong>新版本 {release.version}</strong>
+              {release.notes && <p style={{ whiteSpace: 'pre-wrap' }}>{release.notes}</p>}
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => void bridge.openReleaseUpdate?.()}
+              >
+                打开 GitHub 发布页
+              </button>
+            </div>
+          )}
           <div className="settings-field">
             <div>
               <label htmlFor="refresh">自动刷新间隔</label>

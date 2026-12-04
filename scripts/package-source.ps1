@@ -12,7 +12,7 @@ $temporary = "$destination.$([guid]::NewGuid()).tmp"
 
 $sourceItems = @(
   '.github', '.gitignore', '.prettierignore', '.prettierrc.json',
-  'ARCHITECTURE.md', 'AUDIT.md', 'CROSS-PLATFORM.md', 'FEATURES.md',
+  'ARCHITECTURE.md', 'AUDIT.md', 'CHANGELOG.md', 'COMPATIBILITY.md', 'CROSS-PLATFORM.md', 'FEATURES.md',
   'INSTALLER.md', 'LAN.md', 'LICENSE', 'README.md', 'TESTING.md', 'THIRD-PARTY-NOTICES.md',
   'electron-builder.portable.cjs', 'index.html', 'package.json', 'pnpm-lock.yaml',
   'pnpm-workspace.yaml', 'tsconfig.json', 'vite.config.ts',

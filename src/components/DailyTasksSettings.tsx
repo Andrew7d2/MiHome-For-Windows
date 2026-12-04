@@ -6,6 +6,9 @@ import {
   type DailyTask,
 } from '../../shared/daily-tasks';
 import { Select } from './Select';
+import { AutomationSettings, RepeatFields } from './AutomationSettings';
+import { validateTaskRepeat, type TaskRepeat } from '../../shared/automation';
+import { orderScope } from '../../shared/device-ui';
 
 export function DailyTasksSettings({
   snapshot,
@@ -25,6 +28,13 @@ export function DailyTasksSettings({
   const [editing, setEditing] = useState<DailyTask | null>(null);
   const [time, setTime] = useState('');
   const [action, setAction] = useState<DailyTask['action']>('on');
+  const [repeat, setRepeat] = useState<TaskRepeat>('daily');
+  let validRepeat = true;
+  try {
+    validateTaskRepeat(repeat);
+  } catch {
+    validRepeat = false;
+  }
   const account = snapshot.account?.id;
   const available = snapshot.mode === 'live' && !!account && !!snapshot.homeId;
   useEffect(() => {
@@ -73,6 +83,7 @@ export function DailyTasksSettings({
             setEditing(null);
             setTarget('');
             setTime('');
+            setRepeat('daily');
             setCreating(true);
           }}
         >
@@ -123,12 +134,14 @@ export function DailyTasksSettings({
               onChange={(value) => setAction(value as DailyTask['action'])}
             />
           </div>
+          <RepeatFields value={repeat} onChange={setRepeat} />
           <button
             type="button"
             className="button secondary small"
             disabled={
               disabled ||
               !selected ||
+              !validRepeat ||
               (!editing && value.length >= MAX_DAILY_TASKS) ||
               !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
             }
@@ -143,6 +156,7 @@ export function DailyTasksSettings({
                 siid: selected.property.siid,
                 piid: selected.property.piid,
                 time,
+                ...(repeat === 'daily' ? {} : { repeat }),
                 action,
                 enabled: editing?.enabled ?? true,
                 createdAt: editing?.createdAt ?? Date.now(),
@@ -186,7 +200,16 @@ export function DailyTasksSettings({
             <div>
               <strong>{task.deviceName ?? task.name ?? task.did}</strong>
               <p>
-                每天 {task.time} · {task.action === 'on' ? '打开电源' : '关闭电源'}
+                {task.repeat && task.repeat !== 'daily'
+                  ? typeof task.repeat === 'string'
+                    ? task.repeat === 'weekdays'
+                      ? '工作日'
+                      : '周末'
+                    : 'date' in task.repeat
+                      ? task.repeat.date
+                      : task.repeat.days.map((day) => `周${'日一二三四五六'[day]}`).join('、')
+                  : '每天'}{' '}
+                {task.time} · {task.action === 'on' ? '打开电源' : '关闭电源'}
               </p>
               {!snapshot.devices.some(
                 (device) => device.did === task.did && device.model === task.model,
@@ -211,6 +234,7 @@ export function DailyTasksSettings({
                   setEditing(task);
                   setTarget(JSON.stringify([task.did, task.siid, task.piid]));
                   setTime(task.time);
+                  setRepeat(task.repeat ?? 'daily');
                   setAction(task.action);
                   setCreating(true);
                 }}
@@ -271,7 +295,14 @@ export function DailyTasksPanel({
     try {
       await save({
         ...latest.current.settings,
-        dailyTasks: draft ?? latest.current.settings.dailyTasks ?? [],
+        dailyTasks: draft
+          ? [
+              ...draft,
+              ...(latest.current.settings.dailyTasks ?? []).filter(
+                (task) => task.action === 'operations',
+              ),
+            ]
+          : (latest.current.settings.dailyTasks ?? []),
         dailyTasksEnabled: true,
       });
       setDraft(null);
@@ -286,7 +317,10 @@ export function DailyTasksPanel({
     <section className="panel daily-tasks-panel">
       <DailyTasksSettings
         snapshot={snapshot}
-        value={draft ?? snapshot.settings.dailyTasks ?? []}
+        value={
+          draft ??
+          (snapshot.settings.dailyTasks ?? []).filter((task) => task.action !== 'operations')
+        }
         disabled={busy || saving}
         onChange={setDraft}
       />
@@ -317,6 +351,13 @@ export function DailyTasksPanel({
       )}
       {saving && <p role="status">正在保存每日任务…</p>}
       {error && <p role="alert">{error}</p>}
+      <AutomationSettings
+        key={orderScope(snapshot)}
+        clock
+        snapshot={snapshot}
+        busy={busy || saving}
+        save={save}
+      />
     </section>
   );
 }

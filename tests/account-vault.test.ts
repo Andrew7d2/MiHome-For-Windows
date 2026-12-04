@@ -43,7 +43,7 @@ function fakeCipher(): AccountCipher & { enabled: boolean; failEncrypt: boolean 
 
 async function setup(t: TestContext) {
   const directory = await mkdtemp(path.join(tmpdir(), 'mihome-vault-fixture-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
   const store = new Store(directory);
   const cipher = fakeCipher();
   let time = now;

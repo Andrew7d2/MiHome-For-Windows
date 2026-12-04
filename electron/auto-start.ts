@@ -49,7 +49,10 @@ function ownStartupItem(system: StartupSystem, executable: string): StartupItem 
       item.scope === 'user' &&
       item.name.toLowerCase() === APP_NAME.toLowerCase() &&
       sameExecutable(item.path, executable) &&
-      (item.args.length === 0 || (item.args.length === 1 && item.args[0] === '--start-minimized')),
+      (item.args.length === 0 ||
+        (item.args[0] === '--start-minimized' &&
+          (item.args.length === 1 ||
+            (item.args.length === 2 && item.args[1] === '--windows-login')))),
   );
 }
 
@@ -81,14 +84,26 @@ export function applyAutoStartPreference(
   system: StartupSystem,
   context: StartupContext,
   autoStart: boolean,
+  tagWindowsLogin = false,
 ): void {
   if (!allowed(context)) return;
   const item = ownStartupItem(system, context.executable);
-  if (item ? item.enabled === autoStart : !autoStart) return;
+  if (
+    item
+      ? item.enabled === autoStart &&
+        (!autoStart || !tagWindowsLogin || item.args.includes('--windows-login'))
+      : !autoStart
+  )
+    return;
   system.setLoginItemSettings({
     name: APP_NAME,
     path: context.executable,
-    args: item ? [...item.args] : ['--start-minimized'],
+    args:
+      autoStart && tagWindowsLogin
+        ? ['--start-minimized', '--windows-login']
+        : item
+          ? [...item.args]
+          : ['--start-minimized'],
     openAtLogin: autoStart,
   });
 }

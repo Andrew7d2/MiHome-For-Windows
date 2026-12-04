@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { validateDailyTasks, type DailyTask } from '../shared/daily-tasks';
+import { validateDailyTasks, type ScheduledTask } from '../shared/daily-tasks';
+import { taskMatchesDay } from '../shared/automation';
 
 const MINUTE = 60_000;
 const JOURNAL = 'daily-task-journal.json';
@@ -28,30 +29,32 @@ interface Options {
     read<T>(name: string, fallback: T, options: { strict: true }): Promise<T>;
     save(name: string, value: unknown): Promise<void>;
   };
-  tasks: () => DailyTask[];
+  tasks: () => ScheduledTask[];
   enabled?: () => boolean;
-  execute: (task: DailyTask, context: DailyTaskContext) => Promise<void>;
+  execute: (task: ScheduledTask, context: DailyTaskContext) => Promise<void>;
   notify: (notice: DailyTaskNotice) => void;
   now?: () => number;
 }
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const keyOf = (task: DailyTask) => hash([task.accountId, task.id]);
-const signature = (task: DailyTask) =>
-  hash([
-    task.id,
-    task.accountId,
-    task.homeId,
-    task.did,
-    task.model,
-    task.siid,
-    task.piid,
-    task.time,
-    task.action,
-    task.enabled,
-    task.createdAt,
-    task.name ?? '',
-    task.deviceName ?? '',
-  ]);
+const keyOf = (task: ScheduledTask) => hash([task.accountId, task.id]);
+const signature = (task: ScheduledTask) =>
+  task.action === 'operations' || task.repeat
+    ? hash(task)
+    : hash([
+        task.id,
+        task.accountId,
+        task.homeId,
+        task.did,
+        task.model,
+        task.siid,
+        task.piid,
+        task.time,
+        task.action,
+        task.enabled,
+        task.createdAt,
+        task.name ?? '',
+        task.deviceName ?? '',
+      ]);
 const minuteOf = (time: number) => Math.floor(time / MINUTE);
 const dayOf = (time: number) => {
   const date = new Date(time);
@@ -92,14 +95,19 @@ function validJournal(raw: unknown): raw is Journal {
     (value.blocked === undefined || typeof value.blocked === 'boolean')
   );
 }
-function occurrence(task: DailyTask, after: number, through: number): number | undefined {
+function occurrence(task: ScheduledTask, after: number, through: number): number | undefined {
   const [hour, minute] = task.time.split(':').map(Number);
-  for (let offset = 0; offset < 3; offset++) {
+  for (let offset = 0; offset < 8; offset++) {
     const date = new Date(through * MINUTE);
     date.setDate(date.getDate() - offset);
     date.setHours(hour, minute, 0, 0);
     const candidate = minuteOf(date.getTime());
-    if (timeOf(date.getTime()) === task.time && candidate > after && candidate <= through)
+    if (
+      taskMatchesDay(task.repeat, date, dayOf(date.getTime())) &&
+      timeOf(date.getTime()) === task.time &&
+      candidate > after &&
+      candidate <= through
+    )
       return candidate;
   }
   return undefined;
@@ -260,7 +268,7 @@ export class DailyTaskScheduler {
     const prior = journal.cursor;
     const movingForward = current > journal.highWater;
     const gap = recovery || current > prior + 1;
-    const due: DailyTask[] = [];
+    const due: ScheduledTask[] = [];
     for (let index = 0; index < tasks.length; index++) {
       const task = tasks[index],
         tracker = trackers[index];
@@ -296,6 +304,7 @@ export class DailyTaskScheduler {
         current > tracker.observed &&
         current > minuteOf(task.createdAt) &&
         timeOf(now) === task.time &&
+        taskMatchesDay(task.repeat, new Date(now), day) &&
         day === journal.day
       ) {
         if (journal.receipts.length >= 4096) {
@@ -359,7 +368,7 @@ export class DailyTaskScheduler {
             () =>
               this.finish(hash([keyOf(task), day]), {
                 title: '每日定时任务已提交',
-                body: `${task.name ?? task.deviceName ?? '设备'} · ${task.time} ${task.action === 'on' ? '打开' : '关闭'}。请以设备实际状态为准。`,
+                body: `${task.name ?? task.deviceName ?? '设备'} · ${task.time} ${task.action === 'on' ? '打开' : task.action === 'off' ? '关闭' : '执行动作'}。请以设备实际状态为准。`,
                 level: 'info',
               }),
             () =>

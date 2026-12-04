@@ -134,3 +134,26 @@ export function trayLayout(options: TrayLayoutOptions): DesktopRectangle {
   const y = edge === 'top' ? work.y + marginY : work.y + work.height - marginY - height;
   return { x: Math.round(x), y: Math.round(y), width, height };
 }
+
+export function desktopWindowBounds(saved: unknown, work: DesktopRectangle): DesktopRectangle {
+  const candidate = saved && typeof saved === 'object' ? (saved as DesktopRectangle) : undefined;
+  const rect = valid(candidate) ? candidate : undefined;
+  const width = Math.min(work.width, Math.max(1024, Math.round(rect?.width ?? 1480)));
+  const height = Math.min(work.height, Math.max(720, Math.round(rect?.height ?? 1020)));
+  const overlap =
+    !!rect &&
+    rect.x + rect.width > work.x &&
+    rect.x < work.x + work.width &&
+    rect.y + rect.height > work.y &&
+    rect.y < work.y + work.height;
+  return {
+    width,
+    height,
+    x: overlap
+      ? Math.round(Math.min(work.x + work.width - width, Math.max(work.x, rect.x)))
+      : Math.round(work.x + (work.width - width) / 2),
+    y: overlap
+      ? Math.round(Math.min(work.y + work.height - height, Math.max(work.y, rect.y)))
+      : Math.round(work.y + (work.height - height) / 2),
+  };
+}

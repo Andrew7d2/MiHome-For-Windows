@@ -9,6 +9,8 @@ const invoke = async (method: string, ...args: unknown[]) => {
   }
 };
 const bridge: Bridge = {
+  releaseUpdate: () => invoke('releaseUpdate'),
+  openReleaseUpdate: () => invoke('openReleaseUpdate'),
   cameraCapabilities: (did) => invoke('cameraCapabilities', did),
   dataFile: (operation, days) => invoke('dataFile', operation, days),
   diagnostics: (did) => invoke('diagnostics', did),

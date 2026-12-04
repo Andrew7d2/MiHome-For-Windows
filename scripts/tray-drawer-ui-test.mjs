@@ -53,11 +53,24 @@ export async function testTrayDrawerUi(application, rendererUrl, initial, screen
           value: index,
         })),
       );
-      current.devices = [light];
+      const camera = {
+        did: 'fixture-camera',
+        homeId: current.homeId,
+        model: 'fixture.camera',
+        kind: 'camera',
+        name: '测试摄像头',
+        roomName: '测试',
+        online: true,
+        specLoaded: true,
+        properties: [],
+        actions: [],
+      };
+      current.devices = [light, camera, { ...camera, did: 'hidden-camera', name: '隐藏摄像头' }];
       current.scenes = [];
       current.settings.favoriteIds = [light.did];
       current.settings.zoom = 1;
-      const state = (window.__trayDrawer = { reads: 0, writes: [] });
+      current.settings.trayCameraIds = { [JSON.stringify(['demo', current.homeId])]: [camera.did] };
+      const state = (window.__trayDrawer = { reads: 0, writes: [], cameraStarts: [] });
       window.mihome = {
         bootstrap: async () => structuredClone(current),
         onSnapshot: () => () => {},
@@ -65,10 +78,16 @@ export async function testTrayDrawerUi(application, rendererUrl, initial, screen
         history: async () => [],
         energyHistory: async () => [],
         messages: async () => [],
-        getDevice: async () => {
+        getDevice: async (did) => {
           state.reads++;
-          return structuredClone(light);
+          return structuredClone(did === camera.did ? camera : light);
         },
+        startCamera: async (did) => {
+          state.cameraStarts.push(did);
+          throw new Error('测试视频服务暂不可用。');
+        },
+        cancelCamera: async () => {},
+        stopCamera: async () => {},
         setProperty: async (request) => {
           state.writes.push(request);
           return structuredClone(light);
@@ -169,6 +188,16 @@ export async function testTrayDrawerUi(application, rendererUrl, initial, screen
     await close.click();
     assert.equal(await drawer.count(), 0);
     assert.equal(await page.evaluate(() => window.__trayDrawer.writes.length), 0);
+    const cameras = page.getByRole('region', { name: '托盘摄像头' });
+    assert.equal(await cameras.getByRole('button').count(), 1);
+    await cameras.getByRole('button', { name: '测试摄像头' }).click();
+    await drawer.getByRole('button', { name: '查看画面' }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.__trayDrawer.cameraStarts), []);
+    await drawer.getByRole('button', { name: '查看画面' }).click();
+    await page.waitForFunction(() => window.__trayDrawer.cameraStarts.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.__trayDrawer.cameraStarts), [
+      'fixture-camera',
+    ]);
     assert.deepEqual(errors, []);
     console.log(
       JSON.stringify({
@@ -177,6 +206,7 @@ export async function testTrayDrawerUi(application, rendererUrl, initial, screen
         independentScroll: true,
         responsive: [320, 600],
         openReadsOnly: true,
+        explicitTrayCameraPlayback: true,
       }),
     );
   } finally {

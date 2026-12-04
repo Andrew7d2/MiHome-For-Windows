@@ -1244,6 +1244,7 @@ export class MijiaClient {
     input: unknown[],
     action: SpecAction,
     spec: DeviceSpec,
+    boundary?: { signal: AbortSignal; beforeWrite: () => void },
   ): Promise<CommandResult> {
     validateQuery(query);
     if (
@@ -1259,6 +1260,17 @@ export class MijiaClient {
       if (!property) throw new ProtocolError('动作输入规格缺失，暂无法执行。', 'unsupported');
       return validatePropertyValue(property, input[index], false);
     });
+    if (boundary)
+      return confirmCommand(
+        await this.request(
+          '/miotspec/action',
+          { params: { ...query, in: values } },
+          20000,
+          false,
+          boundary,
+        ),
+        query,
+      );
     const readable = spec.properties.find((property) => property.access.includes('read'));
     const signal = this.sessionAbort.signal;
     const local = await this.lan.write(
@@ -1301,16 +1313,26 @@ export class MijiaClient {
     }
     return scenes;
   }
-  async runScene(sceneId: string, homeId: string): Promise<void> {
+  async runScene(
+    sceneId: string,
+    homeId: string,
+    boundary?: { signal: AbortSignal; beforeWrite: () => void },
+  ): Promise<void> {
     identifier(sceneId);
     const home = await this.home(homeId);
-    const raw = await this.request('/appgateway/miot/appsceneservice/AppSceneService/NewRunScene', {
-      scene_id: sceneId,
-      scene_type: 2,
-      phone_id: 'null',
-      home_id: home.id,
-      owner_uid: numericIdentifier(home.uid),
-    });
+    const raw = await this.request(
+      '/appgateway/miot/appsceneservice/AppSceneService/NewRunScene',
+      {
+        scene_id: sceneId,
+        scene_type: 2,
+        phone_id: 'null',
+        home_id: home.id,
+        owner_uid: numericIdentifier(home.uid),
+      },
+      20000,
+      !boundary,
+      boundary,
+    );
     if (raw === true) return;
     const result = object(raw);
     if (

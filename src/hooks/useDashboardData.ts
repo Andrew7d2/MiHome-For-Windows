@@ -10,7 +10,9 @@ export function useDailyEnergy(snapshot: Snapshot | null, page: Page) {
   const [dailyEnergy, setDaily] = useState<DailyEnergyPoint[]>([]),
     [energyBusy, setBusy] = useState(false);
   const [energyError, setError] = useState('');
+  const annualScope = useRef('');
   useEffect(() => {
+    annualScope.current = '';
     setDaily([]);
     setError('');
     setBusy(false);
@@ -22,8 +24,17 @@ export function useDailyEnergy(snapshot: Snapshot | null, page: Page) {
     setError('');
     void (async () => {
       try {
-        const points = await bridge.energyHistory(40);
-        if (alive) setDaily((previous) => reconcileDailyEnergy(previous, points, Date.now()));
+        const scope = JSON.stringify([
+          snapshot.mode,
+          snapshot.account?.id,
+          snapshot.homeId,
+          new Date().getFullYear(),
+        ]);
+        const points = await bridge.energyHistory(annualScope.current === scope ? 62 : 400);
+        if (alive) {
+          annualScope.current = scope;
+          setDaily((previous) => reconcileDailyEnergy(previous, points, Date.now()));
+        }
       } catch (error) {
         if (alive) setError(errorMessage(error));
       } finally {

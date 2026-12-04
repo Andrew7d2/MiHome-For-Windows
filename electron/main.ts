@@ -21,6 +21,7 @@ import {
   protocol,
   Notification,
   powerMonitor,
+  net,
 } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,6 +30,7 @@ import { mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { HomeService } from './service';
 import { DailyTaskScheduler } from './daily-task-scheduler';
+import { WindowsAutomation, windowsProcessNames } from './windows-automation';
 import { Store } from './store';
 import {
   createSettingsBackup,
@@ -42,11 +44,12 @@ import { SystemNotificationEvents, type SystemNotification } from './system-noti
 import { orderScope } from '../shared/device-ui';
 import { AccountVault } from './account-vault';
 import { forgetAccountAfterPersistence } from './account-operations';
-import { trayLayout, TRAY_PANEL_HEIGHT } from './tray-layout';
+import { desktopWindowBounds, trayLayout, TRAY_PANEL_HEIGHT } from './tray-layout';
 import { startupVisibility } from './startup-visibility';
 import { MijiaClient, type AuthSession } from './protocol';
 import type { DevicePropertyRequest } from '../shared/types';
-import { APP_NAME } from '../shared/version';
+import { APP_NAME, APP_VERSION, RELEASE_REPOSITORY } from '../shared/version';
+import { checkRelease, type ReleaseUpdate } from './release-check';
 import { CameraPlayer } from './camera-player';
 import { createCameraNetworkSetup } from './camera-network';
 import { configureCameraFirewall } from './camera-firewall';
@@ -63,7 +66,9 @@ let main: BrowserWindow | null = null,
   quitting = false;
 let service: HomeService;
 let dailyTaskScheduler: DailyTaskScheduler | undefined;
-const weatherService = new WeatherService();
+let windowsAutomation: WindowsAutomation | undefined;
+let windowsAutomationTimer: NodeJS.Timeout | undefined;
+const weatherService = new WeatherService((url, init) => net.fetch(String(url), init));
 let cameraPlayer: CameraPlayer | undefined;
 const cameraScope = () =>
   `${service?.snapshot.mode}:${service?.snapshot.account?.id ?? ''}:${service?.snapshot.homeId ?? ''}`;
@@ -239,15 +244,17 @@ function toggleTray() {
   trayWindow.focus();
 }
 function secure(window: BrowserWindow) {
-  const resetDetails = () => window.webContents.send('window-hidden');
+  const owner = window.webContents.id;
+  const resetDetails = () => {
+    window.webContents.send('window-hidden');
+    void cameraPlayer?.stopOwner(owner);
+  };
+  const refreshSnapshot = () => window.webContents.send('snapshot', service.snapshot);
   window.on('hide', resetDetails);
   window.on('minimize', resetDetails);
-  window.on('hide', () => void cameraPlayer?.stopOwner(window.webContents.id));
-  window.webContents.on(
-    'render-process-gone',
-    () => void cameraPlayer?.stopOwner(window.webContents.id),
-  );
-  const owner = window.webContents.id;
+  window.on('show', refreshSnapshot);
+  window.on('restore', refreshSnapshot);
+  window.webContents.on('render-process-gone', () => void cameraPlayer?.stopOwner(owner));
   window.webContents.on('destroyed', () => void cameraPlayer?.stopOwner(owner));
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -280,7 +287,14 @@ function configureDesktop() {
   main?.webContents.setZoomFactor(service.snapshot.settings.zoom);
   trayWindow?.webContents.setZoomFactor(service.snapshot.settings.zoom);
   if (trayWindow?.isVisible()) positionTray();
-  applyAutoStartPreference(app, startupContext, service.snapshot.settings.autoStart);
+  const settings = service.snapshot.settings;
+  applyAutoStartPreference(
+    app,
+    startupContext,
+    settings.autoStart,
+    settings.windowsAutomationEnabled === true &&
+      settings.windowsRules?.some((rule) => rule.enabled && rule.trigger.kind === 'login'),
+  );
   const next = service.snapshot.settings.trayShortcut;
   if (next !== attemptedShortcut) {
     if (registeredShortcut) globalShortcut.unregister(registeredShortcut);
@@ -334,6 +348,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     quitting = true;
     dailyTaskScheduler?.stop();
+    windowsAutomation?.reset(true);
+    clearInterval(windowsAutomationTimer);
     messagePoller?.stop();
     clearInterval(messagePollTimer);
     clearInterval(deviceStateTimer);
@@ -372,6 +388,15 @@ if (!app.requestSingleInstanceLock()) {
         (settings) => store.save('settings.json', settings),
       );
       const launchSettings = recoverSettings(await store.read('settings.json', {})).settings;
+      let availableRelease: ReleaseUpdate | undefined;
+      const releaseCheck =
+        launchSettings.checkUpdatesOnStart && !process.env.MIHOME_TEST_DATA_DIR
+          ? checkRelease(RELEASE_REPOSITORY, APP_VERSION, (url, init) =>
+              net.fetch(String(url), init),
+            ).then((release) => {
+              availableRelease = release;
+            })
+          : Promise.resolve();
       const launchVisibility = startupVisibility(launchSettings, process.argv);
       let authPersistence: Promise<void> = Promise.resolve();
       const saveAuth = (session: AuthSession | undefined) => {
@@ -414,9 +439,11 @@ if (!app.requestSingleInstanceLock()) {
           if (activeCameraScope !== scope) {
             activeCameraScope = scope;
             void cameraPlayer?.stopAll();
+            windowsAutomation?.reset();
           }
           for (const w of [main, trayWindow])
-            if (w && !w.isDestroyed()) w.webContents.send('snapshot', s);
+            if (w && !w.isDestroyed() && w.isVisible() && !w.isMinimized())
+              w.webContents.send('snapshot', s);
         },
         saveAuth,
         new MijiaClient({
@@ -447,7 +474,12 @@ if (!app.requestSingleInstanceLock()) {
         cameraScope,
         (owner) =>
           [main, trayWindow].some(
-            (w) => w && !w.isDestroyed() && w.webContents.id === owner && w.isVisible(),
+            (w) =>
+              w &&
+              !w.isDestroyed() &&
+              w.webContents.id === owner &&
+              w.isVisible() &&
+              !w.isMinimized(),
           ),
         app.isPackaged
           ? createCameraNetworkSetup(path.join(process.resourcesPath, 'camera/network.ps1'))
@@ -455,11 +487,23 @@ if (!app.requestSingleInstanceLock()) {
         (did, homeId, signal) => service.resetCameraPosition(did, homeId, signal),
       );
       protocol.handle('mihome-camera', (request) => cameraPlayer!.response(request));
+      const initialBounds = await store.read(
+        'window-bounds.json',
+        undefined as Electron.Rectangle | undefined,
+      );
+      const displayFor = (bounds: Electron.Rectangle | undefined) =>
+        bounds &&
+        [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger) &&
+        bounds.width > 0 &&
+        bounds.height > 0 &&
+        [bounds.x, bounds.y, bounds.width, bounds.height].every((n) => Math.abs(n) < 100_000)
+          ? screen.getDisplayMatching(bounds)
+          : screen.getPrimaryDisplay();
+      const initialWork = displayFor(initialBounds).workArea;
       main = new BrowserWindow({
-        width: 1480,
-        height: 1020,
-        minWidth: 1024,
-        minHeight: 720,
+        ...desktopWindowBounds(initialBounds, initialWork),
+        minWidth: Math.min(1024, initialWork.width),
+        minHeight: Math.min(720, initialWork.height),
         show: false,
         frame: false,
         backgroundColor: '#eff3f8',
@@ -471,6 +515,52 @@ if (!app.requestSingleInstanceLock()) {
           nodeIntegration: false,
           sandbox: true,
         },
+      });
+      let rememberBounds: NodeJS.Timeout | undefined;
+      const rememberMain = () => {
+        clearTimeout(rememberBounds);
+        rememberBounds = setTimeout(() => {
+          if (
+            main &&
+            !main.isDestroyed() &&
+            !main.isMinimized() &&
+            !main.isMaximized() &&
+            !main.isFullScreen()
+          )
+            void store.save('window-bounds.json', main.getBounds()).catch(() => {});
+        }, 400);
+      };
+      const fitDisplays = () => {
+        if (trayWindow?.isVisible()) positionTray();
+        if (
+          !main ||
+          main.isDestroyed() ||
+          main.isMinimized() ||
+          main.isMaximized() ||
+          main.isFullScreen()
+        )
+          return;
+        const previous = main.getBounds();
+        const work = displayFor(previous).workArea;
+        main.setMinimumSize(Math.min(1024, work.width), Math.min(720, work.height));
+        const next = desktopWindowBounds(previous, work);
+        if (
+          next.x !== previous.x ||
+          next.y !== previous.y ||
+          next.width !== previous.width ||
+          next.height !== previous.height
+        )
+          main.setBounds(next);
+      };
+      main.on('move', rememberMain);
+      main.on('resize', rememberMain);
+      main.on('restore', fitDisplays);
+      screen.on('display-removed', fitDisplays);
+      screen.on('display-metrics-changed', fitDisplays);
+      app.once('will-quit', () => {
+        clearTimeout(rememberBounds);
+        screen.removeListener('display-removed', fitDisplays);
+        screen.removeListener('display-metrics-changed', fitDisplays);
       });
       if (process.platform === 'win32')
         main.setAppDetails({
@@ -514,6 +604,18 @@ if (!app.requestSingleInstanceLock()) {
           throw new Error('请求无效');
         try {
           switch (method) {
+            case 'releaseUpdate': {
+              await releaseCheck;
+              return (
+                availableRelease && {
+                  version: availableRelease.version,
+                  notes: availableRelease.notes,
+                }
+              );
+            }
+            case 'openReleaseUpdate':
+              if (availableRelease) await shell.openExternal(availableRelease.url);
+              return;
             case 'cameraCapabilities':
               return service.cameraCapabilities(args[0] as string);
             case 'dataFile':
@@ -817,9 +919,42 @@ if (!app.requestSingleInstanceLock()) {
         },
       });
       await dailyTaskScheduler.start();
-      powerMonitor.on('suspend', () => dailyTaskScheduler?.suspend());
+      if (process.platform === 'win32' && !process.env.MIHOME_TEST_DATA_DIR) {
+        windowsAutomation = new WindowsAutomation({
+          store,
+          rules: () => {
+            const s = service.snapshot;
+            return s.mode === 'live' && s.settings.windowsAutomationEnabled
+              ? (s.settings.windowsRules ?? []).filter(
+                  (r) => r.enabled && r.accountId === s.account?.id && r.homeId === s.homeId,
+                )
+              : [];
+          },
+          processNames: windowsProcessNames,
+          idle: () => powerMonitor.getSystemIdleTime(),
+          execute: (rule, context) =>
+            service.executeAutomation(rule.accountId, rule.homeId, rule.actions, context),
+          notify: (rule, completed) =>
+            service.notice(
+              'Windows 自动化',
+              `${rule.name} · ${completed ? '动作已处理' : '执行未完成，请核对设备'}`,
+              completed ? 'info' : 'warning',
+            ),
+        });
+        windowsAutomationTimer = setInterval(() => void windowsAutomation?.poll(), 5000);
+        windowsAutomationTimer.unref();
+        powerMonitor.on('lock-screen', () => void windowsAutomation?.signal('lock'));
+        powerMonitor.on('unlock-screen', () => void windowsAutomation?.signal('unlock'));
+        if (process.argv.includes('--windows-login')) void windowsAutomation.signal('login');
+      }
+      powerMonitor.on('suspend', () => {
+        dailyTaskScheduler?.suspend();
+        windowsAutomation?.reset(true);
+      });
       powerMonitor.on('resume', () => {
         void dailyTaskScheduler?.resume();
+        windowsAutomation?.reset(false);
+        void windowsAutomation?.signal('resume');
       });
       configureDesktop();
       if (launchVisibility.trayPanel) toggleTray();

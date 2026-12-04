@@ -138,6 +138,20 @@ test('retention uses separate energy/environment lifetimes and removes conflicti
   assert.equal(JSON.stringify(history), original);
 });
 
+test('standby watts are collected only with a fresh explicit standby state', () => {
+  const power = prop('power', 1.2, 'watt');
+  const status = prop('status', 2, 'none', {
+    piid: 2,
+    values: [{ value: 2, description: 'Standby' }],
+  });
+  const samples = (properties: (typeof power)[]) =>
+    collectSamples([device(properties)], now).filter((point) => point.key === 'power-standby');
+  assert.equal(samples([power]).length, 0);
+  assert.equal(samples([power, { ...status, updatedAt: now - 6000 }]).length, 0);
+  assert.equal(samples([power, { ...status, status: 'stale' }]).length, 0);
+  assert.equal(samples([power, status])[0].value, 1.2);
+});
+
 test('one cumulative reading or isolated pair never becomes today consumption or zero', () => {
   const a = device([]);
   assert.equal(summarizeEnergy([counter(0, 250)], [a], { days: 1, price: 0.6, now }).kwh, null);

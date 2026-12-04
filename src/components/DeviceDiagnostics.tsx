@@ -78,7 +78,24 @@ export function DeviceDiagnostics({ did }: { did: string }) {
                         .map((a) => ({ read: '读', write: '写', notify: '通知' })[a] ?? a)
                         .join('、')}
                     </td>
-                    <td>{{ ok: '正常', stale: '缓存', unavailable: '不可读' }[p.status]}</td>
+                    <td
+                      title={
+                        p.updatedAt
+                          ? `最近成功读取 ${new Date(p.updatedAt).toLocaleString()}`
+                          : undefined
+                      }
+                    >
+                      {!report.online
+                        ? '离线'
+                        : {
+                            ok: '已确认',
+                            stale: '上次读数',
+                            unavailable: report.communication.error ? '读取失败' : '状态未知',
+                          }[p.status]}
+                      {p.updatedAt && (
+                        <small> · {new Date(p.updatedAt).toLocaleTimeString()}</small>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

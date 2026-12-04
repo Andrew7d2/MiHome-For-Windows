@@ -4,6 +4,7 @@ import type { Device, Snapshot } from '../../shared/types';
 import { bridge } from '../bridge';
 import { Empty, SectionHeading } from './ui';
 import { CameraControls } from './CameraControls';
+import { orderScope } from '../../shared/device-ui';
 import './security.css';
 
 type SecurityCamera = Device & { homeName: string };
@@ -36,10 +37,12 @@ export function SecurityPage({
   snapshot,
   busy,
   onOpen,
+  onSave,
 }: {
   snapshot: Snapshot;
   busy: boolean;
   onOpen: (device: Device) => Promise<void>;
+  onSave?: (settings: Snapshot['settings']) => Promise<void>;
 }) {
   const scope = JSON.stringify([
     snapshot.mode,
@@ -166,6 +169,9 @@ export function SecurityPage({
           {cameras.map((device) => {
             const status = cameraStatus(device);
             const StatusIcon = status.icon;
+            const trayScope = orderScope({ ...snapshot, homeId: device.homeId ?? '' });
+            const ids = snapshot.settings.trayCameraIds?.[trayScope] ?? [];
+            const inTray = ids.includes(device.did);
             return (
               <article className="panel security-camera-card" key={`${scope}:${device.did}`}>
                 <div className="security-camera-heading">
@@ -191,6 +197,27 @@ export function SecurityPage({
                   </span>
                 </div>
                 <CameraControls device={device} disabled={busy} />
+                {onSave && device.homeId && (
+                  <label className="security-camera-location">
+                    <input
+                      type="checkbox"
+                      checked={inTray}
+                      disabled={busy}
+                      onChange={() =>
+                        void onSave({
+                          ...snapshot.settings,
+                          trayCameraIds: {
+                            ...snapshot.settings.trayCameraIds,
+                            [trayScope]: inTray
+                              ? ids.filter((id) => id !== device.did)
+                              : [...ids, device.did],
+                          },
+                        })
+                      }
+                    />
+                    在托盘显示
+                  </label>
+                )}
                 <button
                   type="button"
                   className="button secondary small camera-settings-button"

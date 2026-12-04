@@ -89,10 +89,12 @@ export function mergeAccountSettings(
     roomOrders: scoped(local.roomOrders, imported.roomOrders),
     statusOrders: scoped(local.statusOrders, imported.statusOrders),
     traySceneIds: scoped(local.traySceneIds, imported.traySceneIds),
+    trayCameraIds: scoped(local.trayCameraIds, imported.trayCameraIds),
     sceneOrders: scoped(local.sceneOrders, imported.sceneOrders),
     trayShortcutOrders: scoped(local.trayShortcutOrders, imported.trayShortcutOrders),
     deviceOrders: scoped(local.deviceOrders, imported.deviceOrders),
     energyOrders: scoped(local.energyOrders, imported.energyOrders),
+    energyBudgets: scoped(local.energyBudgets, imported.energyBudgets),
     controlOrders: scoped(local.controlOrders, imported.controlOrders),
     environmentSources: scoped(local.environmentSources, imported.environmentSources),
     traySpeakerTargets: scoped(local.traySpeakerTargets, imported.traySpeakerTargets),
@@ -100,6 +102,10 @@ export function mergeAccountSettings(
     dailyTasks: [
       ...(local.dailyTasks ?? []).filter((task) => task.accountId !== accountId),
       ...(imported.dailyTasks ?? []).filter((task) => task.accountId === accountId),
+    ],
+    windowsRules: [
+      ...(local.windowsRules ?? []).filter((rule) => rule.accountId !== accountId),
+      ...(imported.windowsRules ?? []).filter((rule) => rule.accountId === accountId),
     ],
   };
 }
