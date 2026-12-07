@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { HomeService } from '../electron/service';
 import { Store } from '../electron/store';
 import { ProtocolError } from '../electron/protocol';
-import type { HistoryPoint, Snapshot } from '../shared/types';
+import type { Snapshot } from '../shared/types';
 import type {
   AuthSession,
   CloudDevice,
@@ -401,10 +401,7 @@ test('a failed network batch preserves its old readings while healthy batches up
     assert.equal(power.value, Number(prior.value) + (failed.has(device.did) ? 0 : 100));
     if (failed.has(device.did)) assert.equal(power.updatedAt, prior.updatedAt);
   }
-  const history = await store.read<HistoryPoint[]>(
-    `history-${store.scope(auth.userId, '1')}.json`,
-    [],
-  );
+  const history = await store.history.readSamples(store.scope(auth.userId, '1'));
   assert.ok(history.some((point) => point.value >= 110));
   assert.ok(history.filter((point) => failed.has(point.did)).every((point) => point.value < 100));
 });
@@ -447,9 +444,8 @@ for (const boundary of ['household', 'account'] as const) {
       boundary === 'account' ? 'new-batch-account' : auth.userId,
     );
     assert.equal(service.snapshot.homeId, boundary === 'household' ? '2' : '1');
-    const history = await store.read<HistoryPoint[]>(
-      `history-${store.scope(service.snapshot.account!.id, service.snapshot.homeId)}.json`,
-      [],
+    const history = await store.history.readSamples(
+      store.scope(service.snapshot.account.id, service.snapshot.homeId),
     );
     assert.ok(history.length);
     assert.ok(

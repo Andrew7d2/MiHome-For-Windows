@@ -98,8 +98,7 @@ export async function testTrayDrawerUi(application, rendererUrl, initial, screen
         showMain() {},
       };
     }, initial);
-    const url = new URL(rendererUrl);
-    url.searchParams.set('tray', '1');
+    const url = new URL('tray.html', rendererUrl);
     await page.goto(url.href);
     await page.locator('.tray-favorites .device-card-main').click();
     const drawer = page.locator('.detail-drawer');

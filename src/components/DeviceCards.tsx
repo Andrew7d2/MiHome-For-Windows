@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { ChevronRight, Power, Star } from 'lucide-react';
 import type { Device, DeviceKind } from '../../shared/types';
 import { deviceSummary } from '../../shared/device-summary';
@@ -74,7 +75,7 @@ export function RoomCard({
   );
 }
 
-export function DeviceCard({
+export const DeviceCard = memo(function DeviceCard({
   device: d,
   favorite,
   compact,
@@ -87,9 +88,9 @@ export function DeviceCard({
   favorite: boolean;
   compact: boolean;
   busy: boolean;
-  onOpen: () => void;
-  onFavorite: () => void;
-  onPower: () => void;
+  onOpen: (device: Device) => void;
+  onFavorite: (did: string) => void;
+  onPower: (device: Device) => void;
 }) {
   const p = powerProperty(d);
   const canToggle = p !== undefined && quickPowerValue(p) !== undefined;
@@ -113,11 +114,15 @@ export function DeviceCard({
           aria-label={`${favorite ? '取消收藏' : '收藏'} ${d.name}`}
           title={favorite ? '取消收藏' : '收藏'}
           disabled={busy}
-          onClick={onFavorite}
+          onClick={() => onFavorite(d.did)}
         >
           <Star size={13} fill={favorite ? 'currentColor' : 'none'} />
         </button>
-        <button className="device-card-main" aria-label={`查看 ${d.name}`} onClick={onOpen}>
+        <button
+          className="device-card-main"
+          aria-label={`查看 ${d.name}`}
+          onClick={() => onOpen(d)}
+        >
           <span className={`device-symbol ${d.kind}`} aria-hidden="true">
             <KindIcon kind={d.kind} device={d} />
           </span>
@@ -157,7 +162,7 @@ export function DeviceCard({
               !d.online ? '设备离线' : !canToggle ? '电源状态暂不可读' : powered ? '关闭' : '开启'
             }
             disabled={!d.online || !canToggle || busy}
-            onClick={onPower}
+            onClick={() => onPower(d)}
           >
             <span />
           </button>
@@ -165,7 +170,7 @@ export function DeviceCard({
           <button
             className="compact-device-disclosure"
             aria-label={`查看 ${d.name}详情`}
-            onClick={onOpen}
+            onClick={() => onOpen(d)}
           >
             <ChevronRight size={17} />
           </button>
@@ -180,11 +185,11 @@ export function DeviceCard({
         aria-label={`${favorite ? '取消收藏' : '收藏'} ${d.name}`}
         title={favorite ? '取消收藏' : '收藏'}
         disabled={busy}
-        onClick={onFavorite}
+        onClick={() => onFavorite(d.did)}
       >
         <Star size={15} fill={favorite ? 'currentColor' : 'none'} />
       </button>
-      <button className="device-card-main" onClick={onOpen}>
+      <button className="device-card-main" onClick={() => onOpen(d)}>
         <span className={`device-symbol ${d.kind}`}>
           <KindIcon kind={d.kind} device={d} />
         </span>
@@ -219,11 +224,11 @@ export function DeviceCard({
           className={`power-button ${isOn(d) ? 'on' : ''}`}
           aria-label={canToggle ? `${isOn(d) ? '关闭' : '开启'} ${d.name}` : `查看 ${d.name}`}
           disabled={!d.online || busy}
-          onClick={onPower}
+          onClick={() => onPower(d)}
         >
           {canToggle ? <Power size={17} /> : <ChevronRight size={17} />}
         </button>
       </div>
     </article>
   );
-}
+});

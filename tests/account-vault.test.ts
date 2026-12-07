@@ -71,7 +71,7 @@ test('encrypted account vault persists sessions but lists only safe metadata and
   const restored = new AccountVault(f.store, f.cipher, () => now + 5);
   const read = await restored.read('user-a');
   assert.deepEqual(read, session());
-  read!.serviceToken = 'mutated';
+  read.serviceToken = 'mutated';
   assert.equal((await restored.read('user-a'))?.serviceToken, session().serviceToken);
   assert.equal((await restored.list())[0].lastUsed, now + 5);
   await restored.remember(session('user-a', { serviceToken: 'refreshed-secret' }));

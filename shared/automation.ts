@@ -30,7 +30,7 @@ export interface WindowsRule {
 }
 export type TaskRepeat = 'daily' | 'weekdays' | 'weekends' | { days: number[] } | { date: string };
 
-export function automationId(value: unknown, max = 200): string {
+function automationId(value: unknown, max = 200): string {
   if (
     typeof value !== 'string' ||
     !value.trim() ||
@@ -47,7 +47,7 @@ function integer(value: unknown, min: number, max: number): number {
   return value;
 }
 
-export function automationObject(value: unknown): Record<string, unknown> {
+function automationObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('自动化格式无效');
   return value as Record<string, unknown>;

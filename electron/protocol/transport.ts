@@ -143,7 +143,7 @@ export class LoginCookies {
   }
 }
 
-export interface BufferedResponse {
+interface BufferedResponse {
   response: Response;
   body: string;
 }

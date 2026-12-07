@@ -10,7 +10,6 @@ import {
 } from '../../shared/tariff';
 import { Empty, KindIcon, SectionHeading } from './ui';
 import { OrderButtons } from './OrderButtons';
-import './energy.css';
 
 const amount = (value: number | null, digits = 2) =>
   value === null

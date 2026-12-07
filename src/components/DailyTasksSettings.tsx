@@ -10,7 +10,7 @@ import { AutomationSettings, RepeatFields } from './AutomationSettings';
 import { validateTaskRepeat, type TaskRepeat } from '../../shared/automation';
 import { orderScope } from '../../shared/device-ui';
 
-export function DailyTasksSettings({
+function DailyTasksSettings({
   snapshot,
   value,
   disabled,

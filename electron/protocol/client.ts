@@ -39,9 +39,8 @@ import {
   normalizePropertyHistory,
   normalizeBleDoorHistory,
   normalizeEventHistory,
+  readPropertyPages,
   PROPERTY_HISTORY_PAGE_SIZE,
-  PROPERTY_HISTORY_MAX_PAGES,
-  PROPERTY_HISTORY_TIMEOUT_MS,
 } from './history';
 import {
   ProtocolError,
@@ -62,7 +61,6 @@ import {
   type QrPoll,
   type PropertyHistoryQuery,
   type PropertyHistoryPoint,
-  type PropertyValue,
   type EventHistoryQuery,
   type EventHistoryPage,
   type BleDoorHistoryQuery,
@@ -118,7 +116,7 @@ const RENEWABLE_READS = new Set([
   '/v2/message/v2/check_new_msg',
   '/appgateway/miot/appsceneservice/AppSceneService/GetSimpleSceneList',
 ]);
-export interface ClientOptions {
+interface ClientOptions {
   fetch?: FetchLike;
   region?: string;
   timezone?: string;
@@ -152,7 +150,7 @@ export function validateSession(input: unknown): AuthSession {
   ]) {
     if (typeof data[name] !== 'string' || !data[name])
       throw new ProtocolError('保存的登录信息不完整，请重新扫码登录。', 'auth');
-    cookieValue(data[name] as string);
+    cookieValue(data[name]);
   }
   if (decodeBase64(data.ssecurity as string).length !== 16)
     throw new ProtocolError('保存的登录密钥无效，请重新扫码登录。', 'auth');
@@ -163,8 +161,7 @@ export function validateSession(input: unknown): AuthSession {
     saveTime: typeof data.saveTime === 'number' ? data.saveTime : 0,
   };
   for (const name of AUTH_FIELDS)
-    if (typeof data[name] === 'string' && data[name])
-      clean[name] = cookieValue(data[name] as string);
+    if (typeof data[name] === 'string' && data[name]) clean[name] = cookieValue(data[name]);
   return clean as unknown as AuthSession;
 }
 export function normalizeHomes(raw: unknown): CloudHome[] {
@@ -505,7 +502,7 @@ export class MijiaClient {
     cookies.set('sdkVersion', '3.8.6');
     cookies.set('uLocale', 'zh_CN');
     for (const name of ['passToken', 'userId', 'cUserId'] as const)
-      if (this.session?.[name]) cookies.set(name, this.session[name]!);
+      if (this.session?.[name]) cookies.set(name, this.session[name]);
     const attempt = {
       generation: this.generation,
       cookies,
@@ -759,7 +756,7 @@ export class MijiaClient {
       throw new ProtocolError('米家登录已过期，请重新扫码登录。', 'auth');
     if (signal.aborted || this.session?.userId !== account)
       throw new ProtocolError('账号已变化，操作已取消。', 'cancelled');
-    const session = this.session!;
+    const session = this.session;
     const retryRead = async (error: ProtocolError): Promise<unknown> => {
       if (!recover || !RENEWABLE_READS.has(uri)) throw error;
       if (this.session === session && !(await this.refreshSession())) throw error;
@@ -1391,99 +1388,37 @@ export class MijiaClient {
       onPartial,
     );
   }
-  private async readPropertyHistory(
+  private readPropertyHistory(
     query: BleDoorHistoryQuery,
     key: string,
     normalize: (raw: unknown) => PropertyHistoryPoint[],
     onPartial?: () => void,
   ): Promise<PropertyHistoryPoint[]> {
     // 历史读取不额外消耗预算进行登录续期。
-
     if (this.session && this.session.expireTime <= this.now())
       throw new ProtocolError('登录已过期，请先刷新家庭或重新扫码登录。', 'auth');
-    const deadline = performance.now() + (query.budgetMs ?? PROPERTY_HISTORY_TIMEOUT_MS);
     const account = this.accountKey();
-    const points = new Map<number, PropertyValue>(),
-      conflicts = new Set<number>();
-    let start = Math.floor(query.start / 1000),
-      end = Math.ceil(query.end / 1000);
-    let direction: 'older' | 'newer' | undefined;
-    for (let page = 0; page < PROPERTY_HISTORY_MAX_PAGES && end > start; page++) {
-      const remaining = deadline - performance.now();
-      if (remaining <= 0) {
-        onPartial?.();
-        break;
-      }
-      if (this.accountKey() !== account)
-        throw new ProtocolError('账号已变化，历史读取已取消。', 'cancelled');
-      let raw: unknown[];
-      try {
-        raw = array(
-          await this.request(
-            '/user/get_user_device_data',
-            {
-              did: query.did,
-              key,
-              type: 'prop',
-              time_start: start,
-              time_end: end,
-              limit: PROPERTY_HISTORY_PAGE_SIZE,
-            },
-            Math.min(10000, remaining),
-          ),
-        );
-      } catch (error) {
-        if (
-          points.size &&
-          error instanceof ProtocolError &&
-          ['network', 'timeout'].includes(error.kind)
-        ) {
-          onPartial?.();
-          break;
-        }
-        throw error;
-      }
-      if (this.accountKey() !== account)
-        throw new ProtocolError('账号已变化，历史读取已取消。', 'cancelled');
-      const normalized = normalize(raw);
-      for (const point of normalized) {
-        if (conflicts.has(point.at)) continue;
-        if (points.has(point.at) && !Object.is(points.get(point.at), point.value)) {
-          points.delete(point.at);
-          conflicts.add(point.at);
-        } else points.set(point.at, point.value);
-      }
-      if (raw.length < PROPERTY_HISTORY_PAGE_SIZE) break;
-      if (!normalized.length || page === PROPERTY_HISTORY_MAX_PAGES - 1) {
-        onPartial?.();
-        break;
-      }
-      // 按首屏排序方向推进单调游标。
-
-      if (!direction) {
-        const times = raw
-          .map((row) => Number((row as Record<string, unknown>)?.time))
-          .filter(Number.isFinite);
-        direction = times.length > 1 && times[0] < times[times.length - 1] ? 'newer' : 'older';
-      }
-      if (direction === 'older') {
-        const next = Math.floor(normalized[0].at / 1000) - 1;
-        if (next >= end) {
-          onPartial?.();
-          break;
-        }
-        end = next;
-      } else {
-        const next = Math.floor(normalized[normalized.length - 1].at / 1000) + 1;
-        if (next <= start) {
-          onPartial?.();
-          break;
-        }
-        start = next;
-      }
-    }
-    return [...points].sort((a, b) => a[0] - b[0]).map(([at, value]) => ({ at, value }));
+    return readPropertyPages(
+      query,
+      (start, end, timeout) =>
+        this.request(
+          '/user/get_user_device_data',
+          {
+            did: query.did,
+            key,
+            type: 'prop',
+            time_start: start,
+            time_end: end,
+            limit: PROPERTY_HISTORY_PAGE_SIZE,
+          },
+          timeout,
+        ),
+      () => this.accountKey() === account,
+      normalize,
+      onPartial,
+    );
   }
+
   async getEventHistory(query: EventHistoryQuery): Promise<EventHistoryPage> {
     validateHistoryQuery({ ...query, piid: query.eiid }, this.now());
     if (this.session && this.session.expireTime <= this.now())

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
+import { brandConfig } from './brand-config.cjs';
 
 export const ICON_SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 
@@ -78,9 +79,9 @@ export function encodeIcon(source) {
 }
 
 export async function buildIcons(version) {
-  const original = await readFile('assets/icon.png');
+  const brand = brandConfig();
+  const original = await readFile(brand.png);
   const source = PNG.sync.read(original);
-  await writeFile('assets/icon.ico', encodeIcon(source));
-  await writeFile('dist-electron/icon.png', original);
-  await writeFile(`dist-electron/app-icon-${version}.ico`, encodeIcon(source));
+  await writeFile(`${brand.electron}/icon.png`, original);
+  await writeFile(`${brand.electron}/app-icon-${version}.ico`, encodeIcon(source));
 }

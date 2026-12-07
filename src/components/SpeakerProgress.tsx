@@ -25,12 +25,13 @@ export function SpeakerProgress({ device, disabled }: { device: Device; disabled
     setDraft(null);
     setError('');
   }, [track?.id]);
+  const advancing = playing && !!track && !track.stale;
   useEffect(() => {
     setClock(Date.now());
-    if (!playing || !track || track.stale) return;
+    if (!advancing) return;
     const timer = setInterval(() => setClock(Date.now()), 500);
     return () => clearInterval(timer);
-  }, [playing, track?.updatedAt, track?.positionAt]);
+  }, [advancing, track?.updatedAt, track?.positionAt]);
   const duration = track?.duration ?? 0;
   const position = draft ?? speakerPosition(track, playing, clock);
   const unavailable =

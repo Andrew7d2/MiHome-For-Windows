@@ -11,25 +11,22 @@ export function useDailyEnergy(snapshot: Snapshot | null, page: Page) {
     [energyBusy, setBusy] = useState(false);
   const [energyError, setError] = useState('');
   const annualScope = useRef('');
+  const { mode, account, homeId, lastSync } = snapshot ?? {};
+  const accountId = account?.id;
   useEffect(() => {
     annualScope.current = '';
     setDaily([]);
     setError('');
     setBusy(false);
-  }, [snapshot?.mode, snapshot?.account?.id, snapshot?.homeId]);
+  }, [mode, accountId, homeId]);
   useEffect(() => {
-    if (!snapshot || snapshot.mode === 'disconnected' || page !== 'energy') return;
+    if (!mode || mode === 'disconnected' || page !== 'energy') return;
     let alive = true;
     setBusy(true);
     setError('');
     void (async () => {
       try {
-        const scope = JSON.stringify([
-          snapshot.mode,
-          snapshot.account?.id,
-          snapshot.homeId,
-          new Date().getFullYear(),
-        ]);
+        const scope = JSON.stringify([mode, accountId, homeId, new Date().getFullYear()]);
         const points = await bridge.energyHistory(annualScope.current === scope ? 62 : 400);
         if (alive) {
           annualScope.current = scope;
@@ -44,7 +41,7 @@ export function useDailyEnergy(snapshot: Snapshot | null, page: Page) {
     return () => {
       alive = false;
     };
-  }, [page, snapshot?.mode, snapshot?.account?.id, snapshot?.homeId, snapshot?.lastSync]);
+  }, [page, mode, accountId, homeId, lastSync]);
   return { dailyEnergy, energyBusy, energyError };
 }
 
@@ -53,11 +50,13 @@ export function useHomeMessages(snapshot: Snapshot | null) {
     [messageBusy, setBusy] = useState(false),
     [messageError, setError] = useState('');
   const reload = useRef<() => void>(() => {});
+  const { mode, account, homeId } = snapshot ?? {};
+  const accountId = account?.id;
   useEffect(() => {
     setMessages([]);
     setError('');
     setBusy(false);
-    if (snapshot?.mode !== 'live' || !snapshot.homeId) {
+    if (mode !== 'live' || !homeId) {
       reload.current = () => {};
       return;
     }
@@ -69,7 +68,7 @@ export function useHomeMessages(snapshot: Snapshot | null) {
         setBusy(true);
         setError('');
       },
-      onValue: (rows) => setMessages(rows.filter((message) => message.homeId === snapshot.homeId)),
+      onValue: (rows) => setMessages(rows.filter((message) => message.homeId === homeId)),
       onError: (error) => setError(errorMessage(error)),
       onSettled: () => setBusy(false),
     });
@@ -78,7 +77,7 @@ export function useHomeMessages(snapshot: Snapshot | null) {
       polling.stop();
       reload.current = () => {};
     };
-  }, [snapshot?.mode, snapshot?.account?.id, snapshot?.homeId]);
+  }, [mode, accountId, homeId]);
   useEffect(
     () => reload.current(),
     [snapshot?.mode, snapshot?.account?.id, snapshot?.homeId, snapshot?.lastSync],

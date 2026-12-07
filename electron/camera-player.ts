@@ -52,7 +52,8 @@ export function cameraSessionId(url: string): string | null {
 /* 每个播放器独立中继，密钥仅留在主进程。 */
 export class CameraPlayer {
   private sessions = new Map<string, Playback>();
-  private generations = new Map<string, number>();
+  private pending = new Map<string, symbol>();
+  private stopped = false;
   private children = new Set<ChildProcess>();
   constructor(
     private executable: string,
@@ -88,63 +89,71 @@ export class CameraPlayer {
     )
       throw new Error('摄像头请求无效。');
     const key = `${owner}:${did}:${lens}`;
-    const ticket = await this.cancel(owner, did, lens);
+    if (this.stopped) throw new Error('观看已取消。');
+    const previous = this.cancel(owner, did, lens);
+    const ticket = Symbol();
+    this.pending.set(key, ticket);
     const scope = this.scope();
     const current = () =>
-      this.generations.get(key) === ticket && scope === this.scope() && this.visible(owner);
-    if (!current()) throw new Error('观看已取消。');
-    if (
-      [...this.sessions.values()].some(
-        (s) => s.owner !== owner && s.did === did && s.lens === lens && s.scope === scope,
-      )
-    )
-      throw new Error('此镜头正在另一个窗口播放，请先停止该画面。');
-    if ([...this.sessions.values()].filter((s) => s.owner === owner).length >= 4)
-      throw new Error('最多同时观看四个画面，请先停止一个画面。');
-    const session: Playback = {
-      id: randomUUID(),
-      owner,
-      did,
-      lens,
-      homeId,
-      scope,
-      abort: new AbortController(),
-    };
-    this.sessions.set(session.id, session);
+      this.pending.get(key) === ticket && scope === this.scope() && this.visible(owner);
     try {
-      const source = await this.source(did, quality, lens, homeId);
-      if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
-      const [stream, decoder] = await Promise.all([
-        this.connectSource(session, source, current),
-        this.launch(session),
-      ]);
-      if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
-      const query = new URLSearchParams({ name: 'live', src: stream });
-      const response = await cameraRequest(
-        decoder.port,
-        decoder.pid,
-        '/api/streams?' + query,
-        decoder.authorization,
-        AbortSignal.any([session.abort.signal, AbortSignal.timeout(20_000)]),
-        'PATCH',
-      );
-      await response.body?.cancel();
-      if (!response.ok) throw new Error('视频连接暂时无法建立，请重试。');
-      session.port = decoder.port;
-      session.authorization = decoder.authorization;
-      if (!current() || !this.sessions.has(session.id)) throw new Error('观看已取消。');
-      return {
-        id: session.id,
-        url: `mihome-camera://stream/${session.id}/video.mp4`,
-        ptz: !!session.tunnel,
-        homePosition: !!this.returnHome && lens === 'primary',
-        route: session.tunnel?.route ?? 'lan',
-      };
-    } catch (error) {
-      await this.stop(session.id, owner);
+      await previous;
       if (!current()) throw new Error('观看已取消。');
-      if (error instanceof Error && /^[\u3400-\u9fff]/.test(error.message)) throw error;
-      throw new Error('视频连接失败，请确认摄像头在线后重试。');
+      if (
+        [...this.sessions.values()].some(
+          (s) => s.owner !== owner && s.did === did && s.lens === lens && s.scope === scope,
+        )
+      )
+        throw new Error('此镜头正在另一个窗口播放，请先停止该画面。');
+      if ([...this.sessions.values()].filter((s) => s.owner === owner).length >= 4)
+        throw new Error('最多同时观看四个画面，请先停止一个画面。');
+      const session: Playback = {
+        id: randomUUID(),
+        owner,
+        did,
+        lens,
+        homeId,
+        scope,
+        abort: new AbortController(),
+      };
+      this.sessions.set(session.id, session);
+      try {
+        const source = await this.source(did, quality, lens, homeId);
+        if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
+        const [stream, decoder] = await Promise.all([
+          this.connectSource(session, source, current),
+          this.launch(session),
+        ]);
+        if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
+        const query = new URLSearchParams({ name: 'live', src: stream });
+        const response = await cameraRequest(
+          decoder.port,
+          decoder.pid,
+          '/api/streams?' + query,
+          decoder.authorization,
+          AbortSignal.any([session.abort.signal, AbortSignal.timeout(20_000)]),
+          'PATCH',
+        );
+        await response.body?.cancel();
+        if (!response.ok) throw new Error('视频连接暂时无法建立，请重试。');
+        session.port = decoder.port;
+        session.authorization = decoder.authorization;
+        if (!current() || !this.sessions.has(session.id)) throw new Error('观看已取消。');
+        return {
+          id: session.id,
+          url: `mihome-camera://stream/${session.id}/video.mp4`,
+          ptz: !!session.tunnel,
+          homePosition: !!this.returnHome && lens === 'primary',
+          route: session.tunnel?.route ?? 'lan',
+        };
+      } catch (error) {
+        await this.stop(session.id, owner);
+        if (!current()) throw new Error('观看已取消。');
+        if (error instanceof Error && /^[\u3400-\u9fff]/.test(error.message)) throw error;
+        throw new Error('视频连接失败，请确认摄像头在线后重试。');
+      }
+    } finally {
+      if (this.pending.get(key) === ticket) this.pending.delete(key);
     }
   }
 
@@ -154,7 +163,7 @@ export class CameraPlayer {
     if (url.searchParams.get('local') !== '0') await this.prepareNetwork();
     if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
     if (url.searchParams.get('vendor') !== 'cs2') return source;
-    session.tunnel = await openCameraTunnel(source, session.abort.signal, () =>
+    const tunnel = await openCameraTunnel(source, session.abort.signal, () =>
       [...this.sessions.values()].some(
         (other) =>
           other.did === session.did &&
@@ -163,8 +172,13 @@ export class CameraPlayer {
           other.lens !== session.lens,
       ),
     );
-    void session.tunnel.closed.then(() => this.stop(session.id, session.owner));
-    return session.tunnel.source;
+    if (!current() || session.abort.signal.aborted) {
+      tunnel.close();
+      throw new Error('观看已取消。');
+    }
+    session.tunnel = tunnel;
+    void tunnel.closed.then(() => this.stop(session.id, session.owner));
+    return tunnel.source;
   }
 
   private async launch(session: Playback) {
@@ -175,25 +189,25 @@ export class CameraPlayer {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'mihome-camera-'));
     const configFile = path.join(directory, 'player.json');
 
-    await writeFile(
-      configFile,
-      JSON.stringify({
-        api: {
-          listen: '127.0.0.1:0',
-          username: 'mihome',
-          password: '${MIHOME_GO2RTC_PASSWORD}',
-          local_auth: true,
-          allow_paths: ['/api', '/api/streams', '/api/stream.mp4'],
-        },
-        rtsp: { listen: '' },
-        srtp: { listen: '' },
-        webrtc: { listen: '' },
-        log: { level: 'fatal' },
-        streams: {},
-      }),
-      { mode: 0o600 },
-    );
     try {
+      await writeFile(
+        configFile,
+        JSON.stringify({
+          api: {
+            listen: '127.0.0.1:0',
+            username: 'mihome',
+            password: '${MIHOME_GO2RTC_PASSWORD}',
+            local_auth: true,
+            allow_paths: ['/api', '/api/streams', '/api/stream.mp4'],
+          },
+          rtsp: { listen: '' },
+          srtp: { listen: '' },
+          webrtc: { listen: '' },
+          log: { level: 'fatal' },
+          streams: {},
+        }),
+        { mode: 0o600 },
+      );
       if (session.abort.signal.aborted) throw new Error('观看已取消。');
       const child = spawn(this.executable, ['-config', configFile], {
         windowsHide: true,
@@ -235,25 +249,20 @@ export class CameraPlayer {
     }
   }
 
-  async cancel(owner: number, did: string, lens?: CameraLens): Promise<number> {
+  async cancel(owner: number, did: string, lens?: CameraLens): Promise<void> {
     if (
       typeof did !== 'string' ||
       !/^[A-Za-z0-9._:-]{1,128}$/.test(did) ||
       (lens !== undefined && !['primary', 'secondary'].includes(lens))
     )
       throw new Error('摄像头请求无效。');
-    let ticket = 0;
-    for (const value of lens ? [lens] : ['primary', 'secondary']) {
-      const key = `${owner}:${did}:${value}`;
-      ticket = (this.generations.get(key) ?? 0) + 1;
-      this.generations.set(key, ticket);
-    }
+    for (const value of lens ? [lens] : ['primary', 'secondary'])
+      this.pending.delete(`${owner}:${did}:${value}`);
     await Promise.all(
       [...this.sessions.values()]
         .filter((s) => s.owner === owner && s.did === did && (!lens || s.lens === lens))
         .map((s) => this.stop(s.id, owner)),
     );
-    return ticket;
   }
 
   async move(owner: number, id: string, direction: CameraDirection): Promise<void> {
@@ -294,8 +303,8 @@ export class CameraPlayer {
   }
 
   async stopOwner(owner: number): Promise<void> {
-    for (const [key, value] of this.generations)
-      if (key.startsWith(`${owner}:`)) this.generations.set(key, value + 1);
+    for (const key of this.pending.keys())
+      if (key.startsWith(`${owner}:`)) this.pending.delete(key);
     await Promise.all(
       [...this.sessions.values()]
         .filter((s) => s.owner === owner)
@@ -305,15 +314,15 @@ export class CameraPlayer {
 
   async stopAll(): Promise<void> {
     const owners = new Set([
-      ...[...this.generations.keys()].map((key) => Number(key.split(':')[0])),
+      ...[...this.pending.keys()].map((key) => Number(key.split(':')[0])),
       ...[...this.sessions.values()].map((s) => s.owner),
     ]);
     await Promise.all([...owners].map((owner) => this.stopOwner(owner)));
   }
 
   shutdown(): void {
-    for (const owner of this.generations.keys())
-      this.generations.set(owner, this.generations.get(owner)! + 1);
+    this.stopped = true;
+    this.pending.clear();
     for (const session of this.sessions.values()) {
       session.tunnel?.close();
       session.abort.abort();

@@ -78,13 +78,13 @@ interface Job {
   cleanup: () => void;
 }
 
-export interface MiotLanOptions {
+interface MiotLanOptions {
   route?: (ip: string) => string | undefined;
   port?: number;
   timeoutMs?: number;
   clock?: () => number;
 }
-export type LanResult = { used: true; value: unknown } | { used: false };
+type LanResult = { used: true; value: unknown } | { used: false };
 const CLOUD: LanResult = { used: false };
 class LanFailure extends Error {
   constructor(public readonly unsupported = false) {

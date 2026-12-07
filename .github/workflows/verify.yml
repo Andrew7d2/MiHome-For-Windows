@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 35
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      MIHOME_BRAND: public
     steps:
       - name: Set isolated demo paths
         shell: pwsh
@@ -53,6 +54,8 @@ jobs:
           $runtimeHash = (Get-FileHash -LiteralPath 'vendor/go2rtc/go2rtc.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($runtimeHash -ne '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b') { throw 'Camera runtime checksum mismatch.' }
       - run: pnpm verify
+      - run: pnpm lint
+      - run: pnpm check:unused
       - run: pnpm audit
       - run: pnpm package
       - run: pnpm test:package
@@ -60,6 +63,8 @@ jobs:
         run: node scripts/desktop-test.mjs --packaged
       - name: Windows and scheduled rule editor regression
         run: node scripts/daily-tasks-ui-test.mjs
+      - name: Independent entry and lazy page recovery
+        run: node scripts/lazy-page-ui-test.mjs
       - name: Archive the compiled Windows application
         shell: pwsh
         run: Compress-Archive -LiteralPath 'release/win-unpacked' -DestinationPath 'release/MiHome-Windows-ci-win-x64.zip'
@@ -94,6 +99,7 @@ jobs:
     timeout-minutes: 35
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      MIHOME_BRAND: public
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

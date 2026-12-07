@@ -1,26 +1,55 @@
-import type { ComponentProps } from 'react';
-import { AccountPage } from '../components/AccountPage';
-import { SecurityPage } from '../components/SecurityPage';
-import { SettingsPage } from '../components/SettingsPage';
+import { lazy, Suspense, type ComponentProps } from 'react';
+import type { SettingsPage as SettingsPageContent } from '../components/SettingsPage';
+import { PageLoadBoundary } from '../components/PageLoadBoundary';
 import type { Page } from '../lib/navigation';
-import { VacuumPage } from '../features/vacuum/VacuumPage';
 import { HomePage } from './HomePage';
 import { DevicesPage, RoomsPage, ScenesPage } from './HouseholdPages';
-import { ConsumablesPage, EnergyPage, EnvironmentPage } from './InsightPages';
 import type { PageContext } from './types';
 import type { Device } from '../../shared/types';
 import { orderScope } from '../../shared/device-ui';
 import type { HomeAction } from '../../shared/home-actions';
 
-export interface PageContentProps extends PageContext {
+const AccountPage = lazy(() =>
+  import('../components/AccountPage').then(({ AccountPage }) => ({ default: AccountPage })),
+);
+const SecurityPage = lazy(() =>
+  import('../components/SecurityPage').then(({ SecurityPage }) => ({ default: SecurityPage })),
+);
+const SettingsPage = lazy(() =>
+  import('../components/SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })),
+);
+const VacuumPage = lazy(() =>
+  import('../features/vacuum/VacuumPage').then(({ VacuumPage }) => ({ default: VacuumPage })),
+);
+const EnvironmentPage = lazy(() => import('./EnvironmentPage'));
+const EnergyPage = lazy(() => import('./EnergyPage'));
+const ConsumablesPage = lazy(() => import('./ConsumablesPage'));
+
+interface PageContentProps extends PageContext {
   page: Page;
   busy: boolean;
   onHomeAction: (action: Exclude<HomeAction, 'scene'>) => void;
   openSecurityCamera: (device: Device) => Promise<void>;
-  settingsActions: Omit<ComponentProps<typeof SettingsPage>, 'snapshot' | 'busy'>;
+  settingsActions: Omit<ComponentProps<typeof SettingsPageContent>, 'snapshot' | 'busy'>;
 }
 
 export function PageContent(props: PageContentProps) {
+  return (
+    <PageLoadBoundary key={props.page}>
+      <Suspense
+        fallback={
+          <section className="panel page-loading" aria-busy="true">
+            <span className="loader" />
+          </section>
+        }
+      >
+        <PageRoute {...props} />
+      </Suspense>
+    </PageLoadBoundary>
+  );
+}
+
+function PageRoute(props: PageContentProps) {
   switch (props.page) {
     case 'home':
       return <HomePage {...props} />;

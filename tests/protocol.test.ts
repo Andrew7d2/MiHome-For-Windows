@@ -62,8 +62,8 @@ function cloud(value: unknown) {
 function fakeFetch(
   handler: (url: string, init: RequestInit) => Response | Promise<Response>,
 ): typeof fetch {
-  return (async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
-    handler(String(url), init ?? {})) as typeof fetch;
+  return async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    handler(String(url), init ?? {});
 }
 
 test('RC4 matches RFC 6229 vectors at byte zero and the Xiaomi 1024-byte discard', () => {

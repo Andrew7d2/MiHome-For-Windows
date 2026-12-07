@@ -34,7 +34,7 @@ export function deviceListEntry(raw: CloudDevice, previous?: Device): Device {
 }
 
 /* 兼容布尔读数的 0/1 编码。 */
-export function normalizeReadValue(property: SpecProperty, value: unknown): PropertyValue {
+function normalizeReadValue(property: SpecProperty, value: unknown): PropertyValue {
   const normalized =
     property.format === 'bool' && (value === 0 || value === 1) ? value === 1 : value;
   return validatePropertyValue(property, normalized, false);

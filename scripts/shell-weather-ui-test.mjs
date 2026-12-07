@@ -155,7 +155,7 @@ export async function testShellWeatherUi(application, rendererUrl, initial, scre
         .locator('.sidebar .nav-item')
         .filter({ hasText: new RegExp('^' + name + '$') })
         .click();
-      await page.waitForFunction(() => !document.querySelector('.loading-screen'));
+      await page.waitForFunction(() => !document.querySelector('.page-loading'));
     };
     const settle = async () => {
       await page.mouse.move(3, 3);
@@ -432,8 +432,7 @@ export async function testShellWeatherUi(application, rendererUrl, initial, scre
     await page.keyboard.press('Escape');
     await page.locator('.weather-drawer').waitFor({ state: 'hidden' });
 
-    const trayUrl = new URL(rendererUrl);
-    trayUrl.searchParams.set('tray', '1');
+    const trayUrl = new URL('tray.html', rendererUrl);
     await page.goto(trayUrl.href);
     await page.locator('.tray-mode .tray-speakers').waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');

@@ -3,7 +3,7 @@ import type { Device } from '../shared/types';
 import type { DeviceSpec, PropertyValue, SpecAction, SpecProperty } from './protocol/types';
 import { validatePropertyValue } from './protocol/spec';
 
-export class WasherError extends Error {
+class WasherError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'WasherError';

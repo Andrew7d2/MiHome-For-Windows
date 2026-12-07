@@ -139,8 +139,7 @@ export async function testSpeakerMusicUi(application, rendererUrl, initial, scre
         showMain() {},
       };
     }, initial);
-    const url = new URL(rendererUrl);
-    url.searchParams.set('tray', '1');
+    const url = new URL('tray.html', rendererUrl);
     await page.goto(url.href);
     await page.getByRole('button', { name: '打开音乐与歌单', exact: true }).click();
     const drawer = page.getByLabel('音乐与歌单', { exact: true });

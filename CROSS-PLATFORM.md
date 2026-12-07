@@ -23,3 +23,5 @@ node scripts/package-portable.mjs linux x64
 2.3.0.0 的 Windows 作业还检查依赖漏洞、编译安装包、校验打包内容，并验证扩展定时任务和 Windows 规则编辑器。GitHub 手动触发工作流时可勾选 `experimental`，在原生 macOS/Linux runner 上生成实验包。本轮在本地验证，远程运行结果以 GitHub Actions 记录为准。
 
 测试入口继续使用现有 `pnpm test`（Node.js 逻辑测试）、`pnpm test:desktop`（Playwright 桌面回归）和 `pnpm verify`（格式、类型、逻辑测试）。无需引入第二套单元测试框架。
+
+2.3.1.0 的两套窗口入口都由同一份 Vite 配置输出，共用 React 运行时及样式。Windows 验证作业加入 ESLint、Knip、独立托盘入口和按需页面失败恢复检查。

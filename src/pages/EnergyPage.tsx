@@ -1,55 +1,13 @@
 import { DataTools } from '../components/DataTools';
-import { EnvironmentOverview } from '../components/EnvironmentOverview';
-import { EnvironmentTrends } from '../components/EnvironmentTrends';
 import { EnergyDashboard } from '../components/EnergyDashboard';
 import { EnergyTrends } from '../components/EnergyTrends';
-import { MaintenancePanel } from '../components/MaintenancePanel';
-import type { PageContext } from './types';
+import { EnergyPeriods } from '../components/EnergyPeriods';
 import { orderScope } from '../../shared/device-ui';
 import { tariffCaveat } from '../../shared/tariff';
-import { EnergyPeriods } from '../components/EnergyPeriods';
 import type { Settings } from '../../shared/types';
+import type { PageContext } from './types';
 
-export function EnvironmentPage({
-  connected,
-  devices,
-  history,
-  historyBusy,
-  historyDays,
-  setHistoryDays,
-  disconnected,
-}: Pick<
-  PageContext,
-  | 'connected'
-  | 'devices'
-  | 'history'
-  | 'historyBusy'
-  | 'historyDays'
-  | 'setHistoryDays'
-  | 'disconnected'
->) {
-  return connected ? (
-    <>
-      <div className="page-intro">
-        <h2>家的舒适，看得见</h2>
-        <p>环境读数来自设备当前可读取的属性。</p>
-      </div>
-      <DataTools kind="environment" />
-      <EnvironmentOverview devices={devices} />
-      <EnvironmentTrends
-        devices={devices}
-        history={history}
-        busy={historyBusy}
-        days={historyDays}
-        onDays={setHistoryDays}
-      />
-    </>
-  ) : (
-    <section className="panel">{disconnected}</section>
-  );
-}
-
-export function EnergyPage({
+export default function EnergyPage({
   snapshot,
   connected,
   devices,
@@ -134,29 +92,6 @@ export function EnergyPage({
       />
       <p className="data-footnote">
         历史为应用采集或云端返回的真实记录；没有数据的时间段不会补造。电价可在设置中修改。
-      </p>
-    </>
-  ) : (
-    <section className="panel">{disconnected}</section>
-  );
-}
-
-export function ConsumablesPage({
-  connected,
-  devices,
-  openDevice,
-  disconnected,
-}: Pick<PageContext, 'connected' | 'devices' | 'openDevice' | 'disconnected'>) {
-  return connected ? (
-    <>
-      <div className="page-intro">
-        <h2>让设备保持好状态</h2>
-        <p>电池电量与耗材寿命，分别查看，一目了然。</p>
-      </div>
-      <MaintenancePanel devices={devices} onOpen={openDevice} battery />
-      <MaintenancePanel devices={devices} onOpen={openDevice} />
-      <p className="data-footnote">
-        暂不可读表示设备未返回读数；上次读数会标明时间。点击设备查看详情。
       </p>
     </>
   ) : (

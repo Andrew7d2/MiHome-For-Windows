@@ -181,7 +181,7 @@ export function validatePropertyValue(
   } else throw new ProtocolError('此属性数据类型暂不支持。', 'unsupported');
   if (prop.values?.length && !prop.values.some((entry) => entry.value === value))
     throw new ProtocolError('设备不支持所选枚举值。', 'validation');
-  return value as PropertyValue;
+  return value;
 }
 
 export function energySource(model: string, properties: SpecProperty[]): EnergySource | undefined {

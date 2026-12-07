@@ -66,10 +66,10 @@
 .select-menu > button.highlighted,
 .select-menu > button:hover:not(:disabled) {
   background: #eef9f5;
-  color: #078c68;
+  color: var(--positive-text);
 }
 .select-menu > button[aria-selected='true'] {
-  color: #078c68;
+  color: var(--positive-text);
   font-weight: 600;
 }
 .select-menu > button:active {
@@ -121,7 +121,7 @@
   border-radius: 7px;
   padding: 5px 8px;
   font-size: 10px;
-  color: #078c68;
+  color: var(--positive-text);
   background: #fff;
 }
 .order-buttons {

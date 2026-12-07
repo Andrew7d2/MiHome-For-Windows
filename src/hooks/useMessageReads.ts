@@ -3,6 +3,14 @@ import type { HomeMessage, Snapshot } from '../../shared/types';
 import { orderScope } from '../../shared/device-ui';
 import { applyMessageReads, messageReadKey, parseMessageReads } from '../../shared/message-reads';
 
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function useMessageReads(snapshot: Snapshot | null, messages: HomeMessage[]) {
   const scoped =
     snapshot?.mode === 'live'
@@ -10,17 +18,15 @@ export function useMessageReads(snapshot: Snapshot | null, messages: HomeMessage
       : [];
   const scope = snapshot ? orderScope(snapshot) : '';
   const key = `mihome.message-reads:${scope}`;
-  const [revision, setRevision] = useState(0);
-  const ids = useMemo(() => {
-    try {
-      return parseMessageReads(localStorage.getItem(key));
-    } catch {
-      return [];
-    }
-  }, [key, revision]);
+  const [saved, setSaved] = useState<{ key: string; value: string | null }>();
+  const ids = useMemo(
+    () => parseMessageReads(saved?.key === key ? saved.value : readStorage(key)),
+    [key, saved],
+  );
   useEffect(() => {
+    setSaved({ key, value: readStorage(key) });
     const changed = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) setRevision((value) => value + 1);
+      if (event.key === key || event.key === null) setSaved({ key, value: readStorage(key) });
     };
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
@@ -34,11 +40,9 @@ export function useMessageReads(snapshot: Snapshot | null, messages: HomeMessage
         ...snapshot.notices.map((message) => messageReadKey(message, false)),
         ...scoped.map((message) => messageReadKey(message, true)),
       ];
-      localStorage.setItem(
-        key,
-        JSON.stringify([...new Set([...existing, ...current])].slice(-2000)),
-      );
-      setRevision((value) => value + 1);
+      const value = JSON.stringify([...new Set([...existing, ...current])].slice(-2000));
+      localStorage.setItem(key, value);
+      setSaved({ key, value });
     },
   };
 }

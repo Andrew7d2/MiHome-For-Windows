@@ -128,8 +128,7 @@ export async function testCompactDevicesUi(application, rendererUrl, initial, sc
         showMain() {},
       };
     }, initial);
-    const trayUrl = new URL(rendererUrl);
-    trayUrl.searchParams.set('tray', '1');
+    const trayUrl = new URL('tray.html', rendererUrl);
     await page.goto(trayUrl.href);
     await page.locator('.tray-favorites .device-card.compact').first().waitFor();
     const card = (name) =>

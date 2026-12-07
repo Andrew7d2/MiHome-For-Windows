@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HomeService } from '../electron/service';
 import { Store } from '../electron/store';
-import type { Snapshot, HistoryPoint } from '../shared/types';
+import type { Snapshot } from '../shared/types';
 import type {
   MijiaClient,
   AuthSession,
@@ -446,7 +446,7 @@ test('speaker read failures retain last song as stale with its original timestam
   assert.equal(first.nowPlaying?.stale, false);
   fail = true;
   const cached = await service.getDevice('d1');
-  assert.deepEqual(cached.nowPlaying, { ...first.nowPlaying!, stale: true });
+  assert.deepEqual(cached.nowPlaying, { ...first.nowPlaying, stale: true });
   assert.equal(cached.properties.find((p) => p.name === 'playing-state')?.status, 'stale');
   fail = false;
   const recovered = await service.getDevice('d1');
@@ -716,11 +716,9 @@ test(
   { timeout: 5000 },
   async () => {
     const { client, store, service } = await fixture();
-    const historyName = `history-${store.scope(auth.userId, '1')}.json`;
+    const scope = store.scope(auth.userId, '1');
     assert.ok(
-      (store.data.get(historyName) as HistoryPoint[]).some(
-        (p) => p.did === 'd1' && p.key === 'power',
-      ),
+      (await store.history.readSamples(scope)).some((p) => p.did === 'd1' && p.key === 'power'),
     );
     const before = store.writes.filter((w) => w.name.startsWith('history-')).length;
     client.readHandler = async (queries) =>
@@ -745,8 +743,8 @@ test('history is isolated between two homes for the same account', async () => {
   const { store, service } = await fixture();
   await service.selectHome('2');
   await service.refresh({ automatic: true });
-  const first = store.data.get(`history-${store.scope(auth.userId, '1')}.json`) as HistoryPoint[];
-  const second = store.data.get(`history-${store.scope(auth.userId, '2')}.json`) as HistoryPoint[];
+  const first = await store.history.readSamples(store.scope(auth.userId, '1'));
+  const second = await store.history.readSamples(store.scope(auth.userId, '2'));
   assert.ok(first.length);
   assert.ok(second.length);
   assert.ok(first.every((p) => p.did === 'd1'));

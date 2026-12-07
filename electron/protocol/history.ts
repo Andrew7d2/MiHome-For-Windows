@@ -9,10 +9,11 @@ import {
   type BleDoorHistoryQuery,
 } from './types';
 import { identifier, positiveId } from './spec';
+import { array } from './transport';
 
 export const PROPERTY_HISTORY_PAGE_SIZE = 500;
-export const PROPERTY_HISTORY_MAX_PAGES = 4;
-export const PROPERTY_HISTORY_TIMEOUT_MS = 60000;
+const PROPERTY_HISTORY_MAX_PAGES = 4;
+const PROPERTY_HISTORY_TIMEOUT_MS = 60000;
 export function validateHistoryQuery(query: PropertyHistoryQuery, now: number) {
   positiveId(query.siid);
   positiveId(query.piid);
@@ -146,4 +147,79 @@ export function normalizeBleDoorHistory(
     } else values.set(at, normalized);
   }
   return [...values].sort((a, b) => a[0] - b[0]).map(([at, value]) => ({ at, value }));
+}
+
+export async function readPropertyPages(
+  query: BleDoorHistoryQuery,
+  readPage: (fromSeconds: number, toSeconds: number, timeoutMs: number) => Promise<unknown>,
+  current: () => boolean,
+  normalize: (raw: unknown) => PropertyHistoryPoint[],
+  onPartial?: () => void,
+): Promise<PropertyHistoryPoint[]> {
+  const deadline = performance.now() + (query.budgetMs ?? PROPERTY_HISTORY_TIMEOUT_MS);
+  const points = new Map<number, PropertyValue>(),
+    conflicts = new Set<number>();
+  let start = Math.floor(query.start / 1000),
+    end = Math.ceil(query.end / 1000);
+  let direction: 'older' | 'newer' | undefined;
+  for (let page = 0; page < PROPERTY_HISTORY_MAX_PAGES && end > start; page++) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      onPartial?.();
+      break;
+    }
+    if (!current()) throw new ProtocolError('账号已变化，历史读取已取消。', 'cancelled');
+    let raw: unknown[];
+    try {
+      raw = array(await readPage(start, end, Math.min(10000, remaining)));
+    } catch (error) {
+      if (
+        points.size &&
+        error instanceof ProtocolError &&
+        ['network', 'timeout'].includes(error.kind)
+      ) {
+        onPartial?.();
+        break;
+      }
+      throw error;
+    }
+    if (!current()) throw new ProtocolError('账号已变化，历史读取已取消。', 'cancelled');
+    const normalized = normalize(raw);
+    for (const point of normalized) {
+      if (conflicts.has(point.at)) continue;
+      if (points.has(point.at) && !Object.is(points.get(point.at), point.value)) {
+        points.delete(point.at);
+        conflicts.add(point.at);
+      } else points.set(point.at, point.value);
+    }
+    if (raw.length < PROPERTY_HISTORY_PAGE_SIZE) break;
+    if (!normalized.length || page === PROPERTY_HISTORY_MAX_PAGES - 1) {
+      onPartial?.();
+      break;
+    }
+    // 按首屏排序方向推进单调游标。
+
+    if (!direction) {
+      const times = raw
+        .map((row) => Number((row as Record<string, unknown>)?.time))
+        .filter(Number.isFinite);
+      direction = times.length > 1 && times[0] < times[times.length - 1] ? 'newer' : 'older';
+    }
+    if (direction === 'older') {
+      const next = Math.floor(normalized[0].at / 1000) - 1;
+      if (next >= end) {
+        onPartial?.();
+        break;
+      }
+      end = next;
+    } else {
+      const next = Math.floor(normalized[normalized.length - 1].at / 1000) + 1;
+      if (next <= start) {
+        onPartial?.();
+        break;
+      }
+      start = next;
+    }
+  }
+  return [...points].sort((a, b) => a[0] - b[0]).map(([at, value]) => ({ at, value }));
 }

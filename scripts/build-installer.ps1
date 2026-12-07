@@ -28,9 +28,12 @@ if (-not $IsccPath) {
   $IsccPath = $taskCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }
 if (-not $IsccPath -or -not (Test-Path -LiteralPath $IsccPath)) { throw 'Install Inno Setup 6/7 or set ISCC_PATH.' }
-$taskExecutable = Join-Path $taskProject 'release\win-unpacked\MiHome-Windows.exe'
+$brand = node (Join-Path $PSScriptRoot 'brand-config.cjs') | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$taskExecutable = Join-Path $taskProject "$($brand.release)/win-unpacked/MiHome-Windows.exe"
 if (-not (Test-Path -LiteralPath $taskExecutable)) { throw 'Run pnpm package:app before building the installer.' }
-$taskArguments = @("/DAppVersion=$($taskPackage.releaseVersion)", "/DRepoRoot=$taskProject")
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $taskProject $brand.release }
+$taskArguments = @("/DAppVersion=$($taskPackage.releaseVersion)", "/DRepoRoot=$taskProject", "/DBuildDirectory=$($brand.release)", "/DBuildIcon=$($brand.electron)/app-icon-$($taskPackage.releaseVersion).ico")
 foreach ($taskOption in @('InstallerId','DisplayName','OutputName','OutputDirectory','ShortcutPrograms','ShortcutDesktop')) {
   $taskValue = Get-Variable -Name $taskOption -ValueOnly
   if ($taskValue) { $taskArguments += "/D$taskOption=$taskValue" }

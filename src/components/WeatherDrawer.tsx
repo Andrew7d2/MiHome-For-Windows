@@ -17,7 +17,7 @@ import {
   X,
   Check,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { WeatherLocation, WeatherReport } from '../../shared/weather';
 import { weatherLabel } from '../../shared/weather';
 import { bridge } from '../bridge';
@@ -76,20 +76,23 @@ export function WeatherDrawer({
     [choosing, setChoosing] = useState(false);
   const input = useRef<HTMLInputElement>(null),
     request = useRef(0),
-    alive = useRef(true),
-    closeAction = useRef(onClose);
-  closeAction.current = onClose;
+    alive = useRef(true);
+  const closeFromKeyboard = useEffectEvent(onClose);
+  const focusSearchOnOpen = useEffectEvent(() => {
+    if (!location) input.current?.focus();
+  });
   useEffect(() => {
+    const requests = request;
     alive.current = true;
     const previous = document.activeElement as HTMLElement | null;
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeAction.current();
+      if (event.key === 'Escape') closeFromKeyboard();
     };
     window.addEventListener('keydown', key);
-    if (!location) input.current?.focus();
+    focusSearchOnOpen();
     return () => {
       alive.current = false;
-      request.current++;
+      requests.current++;
       window.removeEventListener('keydown', key);
       previous?.focus();
     };

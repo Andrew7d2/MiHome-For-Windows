@@ -13,6 +13,8 @@ import { mergeSettingsDraft } from '../shared/settings-draft';
 import { mergeAccountSettings, type AutomaticSettingsBackups } from './automatic-settings-backups';
 import { demoSpeakerMusic } from '../shared/demo-speaker-music';
 import { deviceIconUrl } from '../shared/device-icon';
+import { SnapshotPublisher } from './snapshot-publisher';
+import type { FullSnapshot, SnapshotUpdate } from '../shared/snapshot-sync';
 import {
   validateSpeakerSelection,
   validateSpeakerSeek,
@@ -51,19 +53,10 @@ import type {
   CameraLens,
   Scene,
 } from '../shared/types';
-import { defaultSettings, demoHistory, demoSnapshot, disconnectedSnapshot } from '../shared/demo';
+import { defaultSettings, demoSnapshot, disconnectedSnapshot } from '../shared/demo';
+import { HomeHistory } from './home-history';
 import { Store } from './store';
 import { validateProperty, validateSettings, recoverSettings } from './validation';
-import { collectSamples, retention } from '../shared/analytics';
-import {
-  dayStart,
-  energyDashboard,
-  localDailyEnergy,
-  mergeDailyEnergy,
-  reconcileDailyEnergy,
-} from '../shared/energy';
-import { cloudDailyEnergy } from './energy-history';
-import { tariffCycleKey } from '../shared/tariff';
 import { MijiaClient } from './protocol';
 import type {
   AuthSession,
@@ -75,7 +68,7 @@ import type {
 import { validatePropertyValue, identifier } from './protocol/spec';
 import { applyWasherDraftAndStart } from './washer';
 import { publicCameraSpec } from './camera-public-spec';
-import { clearEnvironmentHistoryCache, environmentHistory } from './cloud-history';
+import { clearEnvironmentHistoryCache } from './cloud-history';
 import { readDeviceHistory } from './device-history';
 import type { DeviceHistoryResult } from '../shared/device-history';
 import {
@@ -100,6 +93,8 @@ const PROFILE_CACHE_MS = 5 * 60_000;
 
 export class HomeService {
   snapshot: Snapshot = disconnectedSnapshot();
+  private publications = new SnapshotPublisher();
+  private readonly histories: HomeHistory;
   private raw = new Map<string, CloudDevice>();
   private specs = new Map<string, DeviceSpec>();
   private generation = 0;
@@ -138,15 +133,12 @@ export class HomeService {
   private queuedRefresh: { generation: number; task: Promise<Snapshot> } | null = null;
   private homePersistence: Promise<void> = Promise.resolve();
   private settingsPersistence: Promise<unknown> = Promise.resolve();
-  private energyPersistence: Promise<void> = Promise.resolve();
-  private energyRequest = 0;
-  private energyRevisions = new Map<string, { request: number; at: number }>();
+  private persistedSettings?: string;
   private profiles = new Map<string, { at: number; profile: AccountProfile }>();
   private profileRequests = new Map<string, { generation: number; task: Promise<void> }>();
   private sceneCache = new Map<string, Scene[]>();
   private sceneScope = '';
   private speakerMetadata = new Map<string, { generation: number; trackId: string; at: number }>();
-  private sampleSignatures = new Map<string, string>();
   private deviceHistoryTasks = new Map<string, Promise<DeviceHistoryResult>>();
   private cameraChecks = new Map<string, Promise<CameraVerification>>();
   private modelSpecs = new Map<string, DeviceSpec>();
@@ -163,26 +155,41 @@ export class HomeService {
 
   constructor(
     readonly store: Store,
-    private emit: (snapshot: Snapshot) => void,
+    private emit: (snapshot: Snapshot, update: SnapshotUpdate) => void,
     private saveAuth: (session: AuthSession | undefined) => Promise<void>,
     readonly client: MijiaClient = new MijiaClient(),
     private settingsBackups?: AutomaticSettingsBackups,
-  ) {}
+  ) {
+    this.histories = new HomeHistory(this, () => new Map(this.specs));
+  }
 
   send(): Snapshot {
-    this.snapshot.settingsWarnings = [...this.settingsWarnings];
+    this.publish();
+    return structuredClone(this.snapshot);
+  }
+
+  snapshotFrame(): FullSnapshot {
+    return this.publications.full(this.snapshot, this.generation);
+  }
+
+  get scopeGeneration(): number {
+    return this.generation;
+  }
+
+  private publish(): void {
+    this.snapshot.settingsWarnings = this.settingsWarnings;
     this.snapshot.settingsBackupWarning =
       this.snapshot.mode === 'live' && this.snapshot.account
         ? this.settingsBackupWarnings.get(this.snapshot.account.id)
         : undefined;
-    this.emit(structuredClone(this.snapshot));
-    return structuredClone(this.snapshot);
+    const update = this.publications.publish(this.snapshot, this.generation);
+    if (update) this.emit(this.snapshotFrame().snapshot, update);
   }
 
   notice(title: string, body: string, level: Notice['level'] = 'info'): void {
     this.snapshot.notices.unshift({ id: randomUUID(), at: Date.now(), title, body, level });
     this.snapshot.notices = this.snapshot.notices.slice(0, 50);
-    this.send();
+    this.publish();
   }
 
   async init(session?: AuthSession): Promise<Snapshot> {
@@ -250,7 +257,7 @@ export class HomeService {
     this.specs.clear();
     this.readLocks.clear();
     this.snapshot = enabled ? demoSnapshot(settings) : disconnectedSnapshot(settings);
-    this.send();
+    this.publish();
     await this.saveAuth(undefined);
     return this.send();
   }
@@ -337,7 +344,7 @@ export class HomeService {
     this.specs.clear();
     this.readLocks.clear();
     this.snapshot = disconnectedSnapshot(this.snapshot.settings);
-    this.send();
+    this.publish();
     await this.saveAuth(undefined);
     this.assertCurrent(generation, '登录已取消，请重新扫码');
     const result = await this.client.beginQrLogin();
@@ -467,7 +474,7 @@ export class HomeService {
       return this.refreshPromise;
     this.snapshot.syncStatus = 'syncing';
     this.snapshot.syncError = undefined;
-    this.send();
+    this.publish();
     const task = this.refreshLive(selectedHome, catalogueReady);
     this.refreshGeneration = this.generation;
     this.refreshPromise = task;
@@ -486,7 +493,7 @@ export class HomeService {
           : this.snapshot.homes.length
             ? '家庭同步失败，已保留上次的家庭和设备，请稍后刷新重试。'
             : '家庭尚未同步成功，请检查网络后刷新。账号信息仍已保留。';
-        this.send();
+        this.publish();
       }
       throw error;
     } finally {
@@ -541,7 +548,7 @@ export class HomeService {
       this.specs.clear();
     } else {
       this.updateDeviceCatalogue(devices);
-      this.send();
+      this.publish();
       catalogueReady?.();
       this.refreshDeviceArtwork(devices, generation);
       await Promise.all([
@@ -550,7 +557,7 @@ export class HomeService {
       ]);
       if (generation !== this.generation) return this.send();
       try {
-        await this.sample();
+        await this.histories.sample();
       } catch {
         if (generation === this.generation)
           this.notice(
@@ -568,7 +575,7 @@ export class HomeService {
         await this.queueSettings(async () => {
           if (generation !== this.generation) return;
           const settings = this.snapshot.settings;
-          await this.store.save('settings.json', settings);
+          await this.writeSettingsFile(settings);
           await this.saveAutomaticSettingsBackup(accountId, settings);
         });
     }
@@ -593,7 +600,7 @@ export class HomeService {
     const age = cached ? Date.now() - cached.at : Infinity;
     if (cached && age >= 0 && age < PROFILE_CACHE_MS) {
       this.snapshot.account = { ...cached.profile };
-      this.send();
+      this.publish();
       return;
     }
     if (this.profileRequests.get(id)?.generation === generation) return;
@@ -611,7 +618,7 @@ export class HomeService {
         this.profiles.set(id, { at: Date.now(), profile: publicProfile });
         while (this.profiles.size > 20) this.profiles.delete(this.profiles.keys().next().value!);
         this.snapshot.account = { ...publicProfile };
-        this.send();
+        this.publish();
       })
       .catch(() => {})
       .finally(() => {
@@ -639,8 +646,7 @@ export class HomeService {
         existing.get(device.did)?.homeId === device.homeId
           ? existing.get(device.did)
           : cached.get(device.did);
-      const previousType = (previous as (Device & Pick<CloudDevice, 'specType'>) | undefined)
-        ?.specType;
+      const previousType = previous && 'specType' in previous ? previous.specType : undefined;
       const old =
         previous?.model === device.model &&
         previous.homeId === device.homeId &&
@@ -751,7 +757,7 @@ export class HomeService {
             changed = true;
           }
         }
-        if (changed) this.send();
+        if (changed) this.publish();
       })
       .catch(() => {});
   }
@@ -820,7 +826,7 @@ export class HomeService {
       publication = true;
       queueMicrotask(() => {
         publication = false;
-        if (generation === this.generation) this.send();
+        if (generation === this.generation) this.publish();
       });
     };
     let failure: unknown, rejectFailure!: (error: unknown) => void;
@@ -965,7 +971,7 @@ export class HomeService {
   }
 
   async getDevice(did: string): Promise<Device> {
-    return this.readWithLock(did);
+    return structuredClone(await this.readWithLock(did));
   }
 
   private async readWithLock(did: string, options: DeviceReadOptions = {}): Promise<Device> {
@@ -975,11 +981,11 @@ export class HomeService {
     this.assertCurrent(generation);
     const device = this.snapshot.devices.find((device) => device.did === did);
     if (!device) throw new Error('设备已不存在');
-    if (this.snapshot.mode === 'demo') return structuredClone(device);
+    if (this.snapshot.mode === 'demo') return device;
     this.requireLive();
     const existing = this.readLocks.get(did);
     if (existing) return existing;
-    const task = this.readDevice(did, false, options);
+    const task = this.readDevice(did, false, options, false);
     this.readLocks.set(did, task);
     try {
       return await task;
@@ -1001,7 +1007,7 @@ export class HomeService {
     const generation = this.generation;
     const result = await securityCatalogue(this.client, () => this.assertCurrent(generation));
     this.snapshot.securityFailures = result.failures;
-    this.send();
+    this.publish();
     return result.cameras;
   }
 
@@ -1199,8 +1205,9 @@ export class HomeService {
     did: string,
     speakerOnly = false,
     options: DeviceReadOptions = {},
+    copyResult = true,
   ): Promise<Device> {
-    const publish = options.publish ?? (() => this.send());
+    const publish = options.publish ?? (() => this.publish());
     speakerOnly &&= typeof this.client.getSpeakerState === 'function';
     const raw = this.raw.get(did);
     if (!raw) throw new Error('设备已不存在');
@@ -1320,7 +1327,7 @@ export class HomeService {
     this.snapshot.devices[index] = next;
     publish();
     this.enrichSpeaker(next, generation, options);
-    return structuredClone(next);
+    return copyResult ? structuredClone(next) : next;
   }
 
   private enrichSpeaker(device: Device, generation: number, options: DeviceReadOptions = {}): void {
@@ -1360,7 +1367,7 @@ export class HomeService {
         const { title, artist, cover, lyrics } = track;
         Object.assign(current, { title, artist, cover, lyrics });
         if (options.publish) options.publish();
-        else this.send();
+        else this.publish();
       })
       .catch(() => {});
   }
@@ -1434,7 +1441,7 @@ export class HomeService {
           state.status = 'ok';
           state.updatedAt = Date.now();
         }
-        this.send();
+        this.publish();
         return structuredClone(device);
       }
       await this.client.playSpeakerMusic(did, selection);
@@ -1473,7 +1480,7 @@ export class HomeService {
           throw new Error('当前歌曲或进度已变化');
         device.nowPlaying.position = position;
         device.nowPlaying.positionAt = Date.now();
-        this.send();
+        this.publish();
         return structuredClone(device);
       }
       await this.client.seekSpeaker(did, position, trackId);
@@ -1499,7 +1506,7 @@ export class HomeService {
         property.value = request.value;
         property.status = 'ok';
         property.updatedAt = Date.now();
-        this.send();
+        this.publish();
         return structuredClone(device);
       }
       this.requireLive();
@@ -1549,7 +1556,7 @@ export class HomeService {
           current.properties = current.properties.map((item) =>
             item.key === property.key ? confirmed : item,
           );
-          this.send();
+          this.publish();
           next = structuredClone(current);
         }
         const actual = next.properties.find((item) => item.key === property.key);
@@ -1605,7 +1612,7 @@ export class HomeService {
             status.updatedAt = Date.now();
           }
         }
-        this.send();
+        this.publish();
         return structuredClone(device);
       }
       this.requireLive();
@@ -1633,7 +1640,7 @@ export class HomeService {
           for (const property of next.properties.filter((p) => isPlaybackState(p.name)))
             property.status = 'stale';
           this.snapshot.devices[this.snapshot.devices.findIndex((d) => d.did === did)] = next;
-          this.send();
+          this.publish();
           throw new Error('播放指令已提交，但播放状态尚未确认，请稍后刷新。');
         }
       }
@@ -1655,7 +1662,7 @@ export class HomeService {
             property.value = false;
         }
       }
-      this.send();
+      this.publish();
       return;
     }
     this.requireLive();
@@ -1793,7 +1800,7 @@ export class HomeService {
           }
           const status = device.properties.find((property) => property.name === 'status');
           if (status) status.value = 2;
-          this.send();
+          this.publish();
           return structuredClone(device);
         }
         this.requireLive();
@@ -1997,6 +2004,13 @@ export class HomeService {
     return task;
   }
 
+  private async writeSettingsFile(settings: Settings): Promise<void> {
+    const contents = JSON.stringify(settings);
+    if (this.persistedSettings === contents) return;
+    await this.store.save('settings.json', settings);
+    this.persistedSettings = contents;
+  }
+
   private async enterAccount(accountId: string, generation: number): Promise<void> {
     await this.queueSettings(async () => {
       this.assertCurrent(generation, '账号已切换，请重新操作');
@@ -2024,7 +2038,7 @@ export class HomeService {
           '请检查安装目录中的设置备份，或在设置页导入备份。',
           'warning',
         );
-      else this.send();
+      else this.publish();
     });
   }
 
@@ -2090,7 +2104,7 @@ export class HomeService {
           accountId,
           homeId,
         );
-      await this.store.save('settings.json', settings);
+      await this.writeSettingsFile(settings);
       if (sameScope()) {
         this.snapshot.settings = settings;
         this.settingsWarnings = [];
@@ -2144,163 +2158,11 @@ export class HomeService {
     }
   }
 
-  async energyHistory(days: number): Promise<DailyEnergyPoint[]> {
-    if (!Number.isInteger(days) || days < 1 || days > 400) throw new Error('用电历史范围无效');
-    const now = Date.now();
-    const devices = structuredClone(this.snapshot.devices);
-    if (this.snapshot.mode === 'demo') return localDailyEnergy(demoHistory(), devices, now);
-    if (this.snapshot.mode !== 'live') return [];
-    const generation = this.generation;
-    const request = ++this.energyRequest;
-    const dailyKey = `daily-energy-${this.scope()}.json`;
-    const historyKey = `history-${this.scope()}.json`;
-    const specs = new Map(this.specs);
-    const data = await this.store.read<HistoryPoint[]>(historyKey, [], { strict: true });
-    if (generation !== this.generation) return [];
-    const local = localDailyEnergy(Array.isArray(data) ? data : [], devices, now);
-    const cloud = await cloudDailyEnergy(this.client, devices, specs, days, now);
-    if (generation !== this.generation) return [];
-    let result: DailyEnergyPoint[] = [];
-    const commit = this.energyPersistence
-      .catch(() => {})
-      .then(async () => {
-        if (generation !== this.generation) return;
-        const revisionKey = (point: DailyEnergyPoint) =>
-          JSON.stringify([dailyKey, point.did, dayStart(point.at), point.source]);
-        const incoming = mergeDailyEnergy([...local, ...cloud], now).filter(
-          (point) => (this.energyRevisions.get(revisionKey(point))?.request ?? 0) <= request,
-        );
-        const committedAt = Date.now();
-
-        result = await this.store.update<DailyEnergyPoint[]>(dailyKey, [], (latest) => {
-          this.assertCurrent(generation);
-          return reconcileDailyEnergy(latest, incoming, committedAt);
-        });
-        for (const point of incoming) {
-          if (
-            result.some(
-              (row) =>
-                row.did === point.did &&
-                row.source === point.source &&
-                row.at === point.at &&
-                row.kwh === point.kwh,
-            )
-          )
-            this.energyRevisions.set(revisionKey(point), { request, at: point.at });
-        }
-        for (const [key, revision] of this.energyRevisions)
-          if (revision.at < committedAt - 401 * 86_400_000) this.energyRevisions.delete(key);
-      });
-    this.energyPersistence = commit;
-    await commit.catch((error) => {
-      if (generation === this.generation) throw error;
-    });
-    if (generation !== this.generation) return [];
-    await this.checkEnergyBudget(generation, result, data).catch(() => {});
-    if (generation !== this.generation) return [];
-    const deviceIds = new Set(devices.map((device) => device.did));
-    return result.filter(
-      (point) => deviceIds.has(point.did) && point.at >= now - days * 86_400_000,
-    );
+  energyHistory(days: number): Promise<DailyEnergyPoint[]> {
+    return this.histories.energyHistory(days);
   }
 
-  async history(days: number): Promise<HistoryPoint[]> {
-    if (![1, 7, 30, 400].includes(days)) throw new Error('历史范围无效');
-    if (this.snapshot.mode === 'demo') return demoHistory();
-    if (this.snapshot.mode !== 'live') return [];
-    const generation = this.generation;
-    const now = Date.now();
-    const devices = structuredClone(this.snapshot.devices);
-    const key = `history-${this.scope()}.json`;
-    const data = await this.store.read<HistoryPoint[]>(key, [], { strict: true });
-    if (generation !== this.generation) return [];
-    let cloud: HistoryPoint[] = [];
-    if (days <= 30) {
-      try {
-        cloud = await environmentHistory(this.client, devices, days, now);
-      } catch {}
-    }
-    if (generation !== this.generation) return [];
-    return retention([...(Array.isArray(data) ? data : []), ...cloud], now).filter(
-      (point) => point.at >= now - days * 86_400_000,
-    );
-  }
-
-  private async sample(): Promise<void> {
-    if (this.snapshot.mode !== 'live') return;
-    const generation = this.generation;
-    const key = `history-${this.scope()}.json`;
-    const now = Date.now();
-    const points = collectSamples(structuredClone(this.snapshot.devices), now);
-    // 相同采样时间和读数不重复写入。
-
-    const signature = JSON.stringify([Math.floor(now / 86_400_000), points]);
-    if (this.sampleSignatures.get(key) === signature) return;
-    const history = await this.store.update<HistoryPoint[]>(key, [], (history) => {
-      this.assertCurrent(generation);
-      return retention([...history, ...points], now);
-    });
-    if (generation !== this.generation) return;
-    this.sampleSignatures.delete(key);
-    this.sampleSignatures.set(key, signature);
-    while (this.sampleSignatures.size > 20)
-      this.sampleSignatures.delete(this.sampleSignatures.keys().next().value!);
-    if (this.snapshot.settings.energyBudgets?.[orderScope(this.snapshot)]) {
-      try {
-        const daily = await this.store.read<DailyEnergyPoint[]>(
-          `daily-energy-${this.scope()}.json`,
-          [],
-          { strict: true },
-        );
-        if (generation === this.generation)
-          await this.checkEnergyBudget(
-            generation,
-            reconcileDailyEnergy(daily, localDailyEnergy(history, this.snapshot.devices, now), now),
-            history,
-          );
-      } catch {
-        // Budget notification depends on readable records and a durable monthly receipt.
-      }
-    }
-  }
-
-  private async checkEnergyBudget(
-    generation: number,
-    daily: DailyEnergyPoint[],
-    history: HistoryPoint[],
-  ) {
-    if (generation !== this.generation || this.snapshot.mode !== 'live' || !this.snapshot.homeId)
-      return;
-    const { devices, settings } = this.snapshot;
-    const scope = orderScope(this.snapshot);
-    const budget = settings.energyBudgets?.[scope];
-    if (!budget) return;
-    const now = Date.now();
-    const { monthCost } = energyDashboard(
-      devices,
-      daily,
-      settings.electricityPrice,
-      now,
-      settings.electricityTariff,
-      history,
-      scope,
-    );
-    if (monthCost === null || monthCost < (budget.amount * budget.threshold) / 100) return;
-    const month = tariffCycleKey(now, 'month');
-    let notify = false;
-    await this.store.update(`energy-budget-${this.scope()}.json`, '', (prior) => {
-      this.assertCurrent(generation);
-      if (typeof prior !== 'string' || (prior && !/^\d{4}-\d{2}$/.test(prior)))
-        throw new Error('预算记录无效');
-      if (prior >= month || this.snapshot.settings.energyBudgets?.[scope] !== budget) return prior;
-      notify = true;
-      return month;
-    });
-    if (notify && generation === this.generation)
-      this.notice(
-        '电费预算提醒',
-        `本月已记录用电估算费用 ${monthCost.toFixed(2)} 元，达到 ${budget.threshold}% 预算阈值。`,
-        'warning',
-      );
+  history(days: number): Promise<HistoryPoint[]> {
+    return this.histories.history(days);
   }
 }

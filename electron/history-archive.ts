@@ -1,13 +1,10 @@
-import type { DailyEnergyPoint, HistoryPoint } from '../shared/types';
 import { isDailyEnergyPoint, isHistoryPoint } from '../shared/history-data';
-import { retention } from '../shared/analytics';
-import { reconcileDailyEnergy } from '../shared/energy';
 import type { Store } from './store';
 
 export async function historyArchive(store: Store, scope: string) {
   const [history, daily] = await Promise.all([
-    store.read<HistoryPoint[]>(`history-${scope}.json`, [], { strict: true }),
-    store.read<DailyEnergyPoint[]>(`daily-energy-${scope}.json`, [], { strict: true }),
+    store.history.readSamples(scope),
+    store.history.readDaily(scope),
   ]);
   return { format: 'MiHome-Windows-history-v1', scope, exportedAt: Date.now(), history, daily };
 }
@@ -32,12 +29,6 @@ export async function restoreHistoryArchive(
   )
     throw new Error('历史备份含有无效记录，尚未导入。');
   check();
-  await store.update<HistoryPoint[]>(`history-${scope}.json`, [], (rows) => {
-    check();
-    return retention([...rows, ...data.history], now);
-  });
-  await store.update<DailyEnergyPoint[]>(`daily-energy-${scope}.json`, [], (rows) => {
-    check();
-    return reconcileDailyEnergy(rows, data.daily, now);
-  });
+  await store.history.appendSamples(scope, data.history, now, check);
+  await store.history.mergeDaily(scope, data.daily, now, check);
 }

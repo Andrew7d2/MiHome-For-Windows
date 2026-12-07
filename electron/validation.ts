@@ -286,7 +286,7 @@ export function validateSettings(raw: unknown): Settings {
           throw new Error('环境来源设置无效');
         const values = sources as Record<string, unknown>;
         for (const key of ['temperature', 'humidity'])
-          if (typeof values[key] !== 'string' || (values[key] as string).length > 500)
+          if (typeof values[key] !== 'string' || values[key].length > 500)
             throw new Error('环境来源设置无效');
         return [
           scope,

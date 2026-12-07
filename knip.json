@@ -1,0 +1,21 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "electron/main.ts!",
+    "electron/preload.ts!",
+    "src/tray.tsx!",
+    "scripts/*.{mjs,mts,ts}",
+    "tests/*.test.{ts,mjs}",
+    "electron-builder.portable.cjs"
+  ],
+  "project": [
+    "electron/**/*.ts!",
+    "shared/**/*.ts!",
+    "src/**/*.{ts,tsx}!",
+    "scripts/*.{mjs,mts,ts}",
+    "tests/*.test.{ts,mjs}"
+  ],
+  "paths": { "/src/*": ["./src/*"] },
+  "ignoreBinaries": ["powershell"],
+  "ignoreDependencies": ["app-builder-lib", "@electron/asar"]
+}

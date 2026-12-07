@@ -10,6 +10,37 @@ import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { CameraPlayer, CAMERA_RUNTIME_SHA256, cameraSessionId } from '../electron/camera-player';
 
+test('completed or cancelled starts never retain identifiers from closed windows', async () => {
+  let allowRead!: (value: string) => void;
+  let started!: () => void;
+  const reading = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const player = new CameraPlayer(
+    '',
+    (did) => {
+      if (did !== 'blocked') return Promise.reject(new Error('请求失败。'));
+      started();
+      return new Promise((resolve) => {
+        allowRead = resolve;
+      });
+    },
+    () => 'scope',
+    () => true,
+  );
+  const pending = player.start(10, 'blocked', 'sd');
+  const cancelled = assert.rejects(pending, /观看已取消/);
+  await reading;
+  await player.stopOwner(10);
+  allowRead('rtsp://127.0.0.1/fixture');
+  await cancelled;
+  for (let owner = 1; owner <= 40; owner++)
+    await assert.rejects(player.start(owner, 'offline', 'sd'), /请求失败/);
+  assert.equal((player as unknown as { pending: Map<string, symbol> }).pending.size, 0);
+  player.shutdown();
+  await assert.rejects(player.start(10, 'offline', 'sd'), /观看已取消/);
+});
+
 const runtime = fileURLToPath(new URL('../vendor/go2rtc/go2rtc.exe', import.meta.url));
 
 const localFixture = 'rtsp://127.0.0.1:1/mihome-no-video-fixture';

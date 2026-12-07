@@ -17,7 +17,7 @@ export function PropertyEditor({
   disabled: boolean;
   onSave: (value: unknown) => Promise<boolean>;
 }) {
-  const initial = () => String(p.value ?? '');
+  const initial = String(p.value ?? '');
   const [raw, setRaw] = useState(initial);
   const [error, setError] = useState('');
   const sending = useRef(false);
@@ -27,9 +27,9 @@ export function PropertyEditor({
   }, [p.key]);
   useEffect(() => {
     if (dirty.current) return;
-    setRaw(initial());
+    setRaw(initial);
     setError('');
-  }, [p.value, p.key, p.updatedAt]);
+  }, [initial, p.key, p.updatedAt]);
   const numeric = /^(u?int(8|16|32)|float|double)$/.test(p.format);
   const switches = switchValues(p);
   const readOnly = isReadOnlyTelemetry(p) || !p.access.includes('write');
@@ -40,9 +40,9 @@ export function PropertyEditor({
     dirty.current = false;
     setError('');
     try {
-      if (!(await onSave(value))) setRaw(initial());
+      if (!(await onSave(value))) setRaw(initial);
     } catch (cause) {
-      setRaw(initial());
+      setRaw(initial);
       setError(errorMessage(cause));
     } finally {
       sending.current = false;
@@ -150,7 +150,7 @@ export function PropertyEditor({
               }}
               onBlur={commit}
               onPointerCancel={() => {
-                setRaw(initial());
+                setRaw(initial);
                 dirty.current = false;
               }}
             />

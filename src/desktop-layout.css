@@ -335,9 +335,7 @@
     grid-template-columns: minmax(0, 1fr) 34px;
     gap: 12px;
   }
-  .home-shortcut-action {
-    grid-column: 1;
-  }
+  .home-shortcut-action,
   .home-shortcut-key {
     grid-column: 1;
   }

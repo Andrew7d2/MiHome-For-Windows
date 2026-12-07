@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -37,53 +37,60 @@ export function SpeakerMusicDrawer({ device, onClose }: { device: Device; onClos
     alive = useRef(true),
     lock = useRef(false);
   const close = useRef<HTMLButtonElement>(null);
+  const closeFromKeyboard = useEffectEvent(onClose);
   useEffect(() => {
+    const requests = request;
     alive.current = true;
     const previous = document.activeElement as HTMLElement | null;
     close.current?.focus();
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
+        closeFromKeyboard();
       }
     };
     document.addEventListener('keydown', key);
     return () => {
       alive.current = false;
-      request.current++;
+      requests.current++;
       document.removeEventListener('keydown', key);
       if (previous?.isConnected) previous.focus();
     };
   }, []);
-  const load = async (id: string, offset = 0, append = false) => {
-    const ticket = ++request.current;
-    setLoading(true);
-    setError('');
-    try {
-      const data = await bridge.speakerMusic(device.did, id, offset);
-      if (alive.current && ticket === request.current)
-        setPage((previous) =>
-          append && previous?.listId === id && previous.sourceListId === data.sourceListId
-            ? {
-                ...data,
-                tracks: [...previous.tracks, ...data.tracks].filter(
-                  (song, index, all) =>
-                    all.findIndex((other) => other.index === song.index && other.id === song.id) ===
-                    index,
-                ),
-              }
-            : data,
-        );
-    } catch (e) {
-      if (alive.current && ticket === request.current) setError((e as Error).message);
-    } finally {
-      if (alive.current && ticket === request.current) setLoading(false);
-    }
-  };
+  const did = device.did;
+  const load = useCallback(
+    async (id: string, offset = 0, append = false) => {
+      const ticket = ++request.current;
+      setLoading(true);
+      setError('');
+      try {
+        const data = await bridge.speakerMusic(did, id, offset);
+        if (alive.current && ticket === request.current)
+          setPage((previous) =>
+            append && previous?.listId === id && previous.sourceListId === data.sourceListId
+              ? {
+                  ...data,
+                  tracks: [...previous.tracks, ...data.tracks].filter(
+                    (song, index, all) =>
+                      all.findIndex(
+                        (other) => other.index === song.index && other.id === song.id,
+                      ) === index,
+                  ),
+                }
+              : data,
+          );
+      } catch (e) {
+        if (alive.current && ticket === request.current) setError((e as Error).message);
+      } finally {
+        if (alive.current && ticket === request.current) setLoading(false);
+      }
+    },
+    [did],
+  );
   useEffect(() => {
     setPage((previous) => (previous?.listId === listId ? previous : null));
     void load(listId);
-  }, [device.did, listId]);
+  }, [load, listId]);
   const operate = async (action: () => Promise<void>) => {
     if (lock.current) return;
     lock.current = true;

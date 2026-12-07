@@ -1,3 +1,4 @@
+import { brandConfig } from './brand-config.cjs';
 import { testWorkspaceFeatures } from './workspace-features-ui-test.mjs';
 import { testSettingsSave } from './settings-save-ui-test.mjs';
 import { testIteration216Ui } from './iteration-216-ui-test.mjs';
@@ -41,16 +42,18 @@ const testData =
 const screenshots = process.env.MIHOME_SCREENSHOTS_DIR ?? path.join(testData, 'screenshots');
 await mkdir(testData, { recursive: true });
 await mkdir(screenshots, { recursive: true });
-const env = { ...process.env, MIHOME_TEST_DATA_DIR: testData };
+const env = { ...process.env, MIHOME_TEST_DATA_DIR: testData, MIHOME_DEV_ROOT: project };
 delete env.ELECTRON_RUN_AS_NODE;
 const errors = [];
 const options = {
   executablePath:
     override ??
     (packaged
-      ? path.join(project, 'release/win-unpacked/MiHome-Windows.exe')
+      ? path.join(project, `${brandConfig().release}/win-unpacked/MiHome-Windows.exe`)
       : require('electron')),
-  args: packaged ? ['--demo', '--tray'] : [project, '--demo', '--tray'],
+  args: packaged
+    ? ['--demo', '--tray']
+    : [path.join(project, brandConfig().appRoot), '--demo', '--tray'],
   cwd: project,
   env,
   timeout: 30000,
@@ -304,7 +307,7 @@ try {
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
     ),
   );
-  const tray = application.windows().find((window) => window.url().includes('tray=1'));
+  const tray = application.windows().find((window) => window.url().endsWith('/tray.html'));
   assert.ok(tray, 'Tray must reuse one dedicated window');
   const trayId = await (await application.browserWindow(tray)).evaluate((window) => window.id);
   assert.ok(
@@ -321,6 +324,40 @@ try {
     window.focus();
   }, trayId);
   await tray.waitForSelector('.tray-mode');
+  // An owned hidden window must catch up when shown, without receiving background patches.
+  await (await application.browserWindow(tray)).evaluate((window) => window.hide());
+  const originalTheme = (await snapshot()).settings.theme;
+  const alternateTheme = originalTheme === 'dark' ? 'light' : 'dark';
+  const oldRevision = await tray.evaluate(async () => {
+    window.trayStateEvents = [];
+    window.stopTrayStateEvents = window.mihome.onSnapshotUpdate((frame) =>
+      window.trayStateEvents.push(frame.kind),
+    );
+    return (await window.mihome.readSnapshot()).revision;
+  });
+  await page.evaluate(async (theme) => {
+    const { settings } = await window.mihome.bootstrap();
+    await window.mihome.saveSettings({ ...settings, theme });
+  }, alternateTheme);
+  await page.waitForFunction(
+    (theme) => document.documentElement.dataset.theme === theme,
+    alternateTheme,
+  );
+  assert.deepEqual(await tray.evaluate(() => window.trayStateEvents), []);
+  await (await application.browserWindow(tray)).evaluate((window) => window.showInactive());
+  await tray.waitForFunction(
+    (theme) => document.documentElement.dataset.theme === theme,
+    alternateTheme,
+  );
+  assert.deepEqual(await tray.evaluate(() => window.trayStateEvents), ['full']);
+  assert.ok(
+    (await tray.evaluate(async () => (await window.mihome.readSnapshot()).revision)) > oldRevision,
+  );
+  await tray.evaluate(async (theme) => {
+    window.stopTrayStateEvents();
+    const { settings } = await window.mihome.bootstrap();
+    await window.mihome.saveSettings({ ...settings, theme });
+  }, originalTheme);
   const trayImage = await application.evaluate(async ({ BrowserWindow }, id) => {
     const image = await BrowserWindow.fromId(id).webContents.capturePage(undefined, {
       stayHidden: true,

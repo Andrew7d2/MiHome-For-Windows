@@ -212,8 +212,7 @@ export async function testHeaderStickyUi(application, rendererUrl, initial, scre
     await page.getByRole('button', { name: '关闭详情', exact: true }).click();
     assert.equal(await page.evaluate(() => window.__headerSticky.writes), 0);
 
-    url.searchParams.set('tray', '1');
-    await page.goto(url.href);
+    await page.goto(new URL('tray.html', url).href);
     await page.locator('.tray-favorites').waitFor();
     const trayBefore = await header.boundingBox();
     await page.locator('.page-content').evaluate((element) => {

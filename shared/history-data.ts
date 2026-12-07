@@ -1,5 +1,11 @@
 import type { HistoryPoint, DailyEnergyPoint } from './types';
 
+const DAY_MS = 86_400_000;
+export const DAILY_ENERGY_RETENTION_MS = 401 * DAY_MS;
+export const SAMPLE_RETENTION_MS = 400 * DAY_MS;
+export const sampleRetentionMs = (key: string) =>
+  key.startsWith('energy-') ? SAMPLE_RETENTION_MS : 35 * DAY_MS;
+
 const text = (v: unknown): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= 500 && !/[\x00-\x1f]/.test(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

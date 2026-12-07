@@ -14,11 +14,12 @@ export function SpeakerVoiceInput({
   const sending = useRef(false);
   const generation = useRef(0);
   useEffect(() => {
+    const requests = generation;
     setText('');
     setPending(false);
     sending.current = false;
     return () => {
-      generation.current++;
+      requests.current++;
     };
   }, [device.did]);
   const textAction = device.actions.find((action) => action.name === 'execute-text-directive');

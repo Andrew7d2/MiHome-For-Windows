@@ -1,3 +1,4 @@
+import { brandConfig } from './brand-config.cjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
@@ -17,7 +18,8 @@ const env = { ...process.env, MIHOME_TEST_DATA_DIR: testData };
 delete env.ELECTRON_RUN_AS_NODE;
 const options = {
   executablePath:
-    override ?? path.join(project, `release/win-unpacked/${manifest.productName}.exe`),
+    override ??
+    path.join(project, `${brandConfig().release}/win-unpacked/${manifest.productName}.exe`),
   args: [],
   env,
   timeout: 30000,

@@ -1,7 +1,7 @@
 {
   "name": "mihome-windows",
   "productName": "MiHome-Windows",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "description": "TypeScript 米家 Windows 桌面客户端",
   "author": "MiHome-Windows contributors",
@@ -10,23 +10,29 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write src electron shared tests scripts .github *.ts *.json *.cjs",
-    "format:check": "prettier --check src electron shared tests scripts .github *.ts *.json *.cjs",
+    "format": "prettier --write src electron shared tests scripts .github *.ts *.json *.cjs *.mjs",
+    "format:check": "prettier --check src electron shared tests scripts .github *.ts *.json *.cjs *.mjs",
+    "lint": "eslint electron shared src tests",
+    "check:unused": "knip --no-progress",
+    "perf:state": "tsx scripts/perf-state.ts",
+    "perf:desktop": "node scripts/perf-desktop.mjs",
+    "perf:renderer": "tsx scripts/perf-renderer.mts",
     "build": "tsc --noEmit && vite build && node scripts/build-electron.mjs",
-    "start": "electron .",
+    "start": "node scripts/start-electron.mjs",
     "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
     "test:desktop": "node scripts/desktop-test.mjs",
     "test:login": "node scripts/login-smoke.mjs",
     "test:package": "node scripts/verify-package.mjs",
     "verify": "pnpm format:check && pnpm typecheck && pnpm test && pnpm check:portable",
-    "package:app": "pnpm build && electron-builder --win --dir --x64",
-    "package": "pnpm package:app && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-installer.ps1 && pnpm package:source && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release-checksums.ps1",
+    "package:app": "pnpm build && electron-builder --config electron-builder.windows.cjs --win --dir --x64",
+    "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
     "package:source": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-source.ps1",
     "test:unit": "tsx --test tests/*.test.ts tests/*.test.mjs",
     "test:ui": "node scripts/desktop-test.mjs --packaged",
     "check:portable": "node scripts/check-portable-config.mjs",
     "package:mac:experimental": "pnpm build && node scripts/package-portable.mjs mac",
-    "package:linux:experimental": "pnpm build && node scripts/package-portable.mjs linux"
+    "package:linux:experimental": "pnpm build && node scripts/package-portable.mjs linux",
+    "package:public": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1 -Public"
   },
   "devDependencies": {
     "@types/node": "^22.1.0",
@@ -37,7 +43,10 @@
     "electron": "^44.11.5",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.25.0",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "jsqr": "1.4.0",
+    "knip": "5.88.1",
     "lucide-react": "^0.468.0",
     "playwright": "^1.64.0",
     "pngjs": "7.0.0",
@@ -47,29 +56,14 @@
     "react-dom": "^19.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
+    "typescript-eslint": "8.74.0",
     "vite": "^6.4.5"
   },
   "build": {
     "publish": null,
     "appId": "MiHome.Windows.Desktop",
     "productName": "MiHome-Windows",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "dist-electron/**/*",
-      "!dist-electron/*.ico",
-      "package.json",
-      "LICENSE",
-      "THIRD-PARTY-NOTICES.md",
-      "licenses/**/*"
-    ],
     "extraResources": [
-      {
-        "from": "dist-electron/app-icon-2.3.0.0.ico",
-        "to": "app-icon-2.3.0.0.ico"
-      },
       {
         "from": "vendor/go2rtc/go2rtc.exe",
         "to": "camera/go2rtc.exe"
@@ -80,12 +74,11 @@
       }
     ],
     "win": {
-      "icon": "dist-electron/app-icon-2.3.0.0.ico",
       "signExecutable": false
     },
-    "buildVersion": "2.3.0.0",
+    "buildVersion": "2.3.1.0",
     "buildNumber": "0"
   },
-  "releaseVersion": "2.3.0.0",
+  "releaseVersion": "2.3.1.0",
   "releaseRepository": "Andrew7d2/MiHome-For-Windows"
 }

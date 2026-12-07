@@ -9,6 +9,7 @@ auth-*
 auth.*
 release-experimental/
 work/
+/private-brand/
 vendor/go2rtc/*.exe
 vendor/go2rtc/*.zip
 

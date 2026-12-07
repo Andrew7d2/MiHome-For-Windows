@@ -76,8 +76,7 @@ export async function testSyncRecoveryUi(app, url, initial, screenshots) {
       };
     }, initial);
     const navigate = async (tray = false) => {
-      const target = new URL(url);
-      if (tray) target.searchParams.set('tray', '1');
+      const target = tray ? new URL('tray.html', url) : new URL(url);
       await page.goto(target.toString());
       await page.locator('.sync-banner').waitFor();
     };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import type { Device, PropertyView, Scene, Snapshot } from '../../shared/types';
 import { isOn, powerProperty, quickPowerValue } from '../lib/device';
@@ -21,9 +21,11 @@ export function CommandPalette({
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
   const show = () => {
     setQuery('');
     dialog.current?.showModal();
+    setOpen(true);
     input.current?.focus();
   };
   useEffect(() => {
@@ -36,11 +38,18 @@ export function CommandPalette({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
-  const match = (text: string) =>
-    text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
-  const devices = snapshot.devices.filter((d) => match(`${d.name} ${d.roomName}`)).slice(0, 30);
-  const rooms = [...new Set(snapshot.devices.map((d) => d.roomName))].filter(match).slice(0, 15);
-  const scenes = snapshot.scenes.filter((s) => match(s.name)).slice(0, 15);
+  const sourceDevices = snapshot.devices;
+  const sourceScenes = snapshot.scenes;
+  const { devices, rooms, scenes } = useMemo(() => {
+    if (!open) return { devices: [], rooms: [], scenes: [] };
+    const search = query.trim().toLocaleLowerCase();
+    const match = (text: string) => text.toLocaleLowerCase().includes(search);
+    return {
+      devices: sourceDevices.filter((d) => match(`${d.name} ${d.roomName}`)).slice(0, 30),
+      rooms: [...new Set(sourceDevices.map((d) => d.roomName))].filter(match).slice(0, 15),
+      scenes: sourceScenes.filter((s) => match(s.name)).slice(0, 15),
+    };
+  }, [open, query, sourceDevices, sourceScenes]);
   const close = (work: () => void) => {
     dialog.current?.close();
     work();
@@ -56,6 +65,7 @@ export function CommandPalette({
         ref={dialog}
         className="command-dialog"
         aria-label="快速命令"
+        onClose={() => setOpen(false)}
         onClick={(e) => {
           if (e.target === dialog.current) dialog.current.close();
         }}

@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 interface Option {
@@ -35,10 +35,11 @@ export function Select({
   const [active, setActive] = useState(0);
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: 280 });
   const enabled = options.map((option, i) => (option.disabled ? -1 : i)).filter((i) => i >= 0);
-  function placeMenu() {
+  const optionCount = options.length;
+  const placeMenu = useCallback(() => {
     const rect = trigger.current!.getBoundingClientRect();
     const space = window.innerHeight - rect.bottom - 12;
-    const below = space >= Math.min(220, options.length * 44 + 12);
+    const below = space >= Math.min(220, optionCount * 44 + 12);
     const height = Math.min(280, below ? space : rect.top - 12);
     const width = Math.min(
       matchTriggerWidth ? rect.width : Math.max(180, rect.width),
@@ -50,7 +51,7 @@ export function Select({
       width,
       maxHeight: height,
     });
-  }
+  }, [optionCount, matchTriggerWidth]);
   function show() {
     if (disabled || !enabled.length) return;
     placeMenu();
@@ -82,7 +83,7 @@ export function Select({
       window.removeEventListener('resize', reposition);
       document.removeEventListener('scroll', reposition, true);
     };
-  }, [open, disabled]);
+  }, [open, disabled, placeMenu]);
   useEffect(() => {
     if (!open || !menu.current) return;
     const item = menu.current.querySelector<HTMLElement>(`[data-index="${active}"]`);

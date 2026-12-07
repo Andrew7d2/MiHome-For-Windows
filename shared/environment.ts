@@ -164,7 +164,7 @@ export function formatEnvironmentValue(value: number, key: EnvironmentKey): stri
   return String(Number(value.toFixed(ENVIRONMENT_METRICS[key].digits)));
 }
 
-export interface EnvironmentSeries {
+interface EnvironmentSeries {
   device: Device;
   points: HistoryPoint[];
   segments: HistoryPoint[][];

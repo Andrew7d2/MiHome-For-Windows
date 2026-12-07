@@ -458,7 +458,7 @@ body:has(.tray-mode) {
 }
 .tray-column-switch button[aria-pressed='true'] {
   background: #fff;
-  color: #078c68;
+  color: var(--positive-text);
   box-shadow: 0 1px 3px #315c4a12;
 }
 .tray-mode .tray-shortcuts .tray-shortcut-grid {

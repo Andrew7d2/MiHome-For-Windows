@@ -20,7 +20,7 @@ import '/src/tray.css';
 import '/src/layout-refinements.css';
 import '/src/shell-polish.css';
 import '/src/theme.css';
-import '/src/iteration-2161.css';
+import '/src/desktop-layout.css';
 const current = demoSnapshot();
 current.mode = 'live';
 current.account = {id:'tray-account-a',name:'测试家庭'};
@@ -49,9 +49,9 @@ Object.assign(bridge,{
 });
 window.mihome=bridge;
 const root=createRoot(document.getElementById('root'));
+const {TrayContent}=await import('/src/components/TrayContent.tsx');
 if(location.search.includes('spacing-only=1')) {
  if(location.search.includes('speaker-target=')) current.settings.traySpeakerTargets[JSON.stringify([current.account.id,current.homeId])]=new URLSearchParams(location.search).get('speaker-target');
- const {TrayContent}=await import('/src/components/TrayContent.tsx');
  const {selectTraySpeaker}=await import('/shared/tray-speaker.ts');
  root.render(React.createElement('div',{className:'app-shell tray-mode'},React.createElement('div',{className:'main-shell'},
   React.createElement('header',{className:'topbar'},React.createElement('h1',{},'托盘快捷面板')),
@@ -59,7 +59,12 @@ if(location.search.includes('spacing-only=1')) {
    onWrite:async()=>true,onAction:()=>{},onVoice:async()=>true,onOpenMusic:()=>{},favorites:[],favoriteOrder:[],scenes:[],cards:()=>null,loginCTA:null,runScene:()=>{}})))));
 } else {
  const {default:App}=await import('/src/App.tsx');
- root.render(React.createElement(App));
+ const trayMode=new URLSearchParams(location.search).get('tray')==='1';
+ if(trayMode) root.render(React.createElement(App,{trayMode:true,TrayPanel:TrayContent}));
+ else {
+  const {PageContent}=await import('/src/pages/PageContent.tsx');
+  root.render(React.createElement(App,{MainPages:PageContent}));
+ }
 }
 `;
 const server = await createServer({

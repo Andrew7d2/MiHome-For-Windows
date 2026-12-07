@@ -10,6 +10,8 @@ MiHome-Windows 使用 GPL-3.0-or-later 发布。完整许可证见 LICENSE。业
 
 构建后的业务与界面依赖已内联；React、React DOM、scheduler、Lucide、qrcode-generator 与 pngjs 的完整许可证随 `licenses/` 提供。
 
+ESLint、typescript-eslint 和 eslint-plugin-react-hooks 使用 MIT，Knip 使用 ISC。四项都是 2.3.1.0 的开发期检查工具，依照锁文件安装，未打包进安装版。完整许可证和版权由各工具的发布包提供。
+
 Windows 安装程序由 [Inno Setup](https://jrsoftware.org/) 构建，简体中文翻译保留原作者署名。安装脚本和相关许可见源码的 `installer/` 目录；Inno Setup 不参与米家通信或业务运行。
 
 协议测试的 RC4 向量来自 RFC 6229。联网端点为小米 Passport、米家云服务、MIoT 规格服务；真实账号和设备兼容性需要用户在所选服务区验证。

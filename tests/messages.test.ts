@@ -249,7 +249,7 @@ function messageClient(fail: string[] = [], malformed: string[] = []) {
   const calls: { path: string; payload: Record<string, unknown> }[] = [];
   const client = new MijiaClient({
     now: () => now,
-    fetch: (async (input, init) => {
+    fetch: async (input, init) => {
       const path = new URL(String(input)).pathname.replace(/^\/app/, '');
       const form = new URLSearchParams(String(init?.body));
       const key = Buffer.from(signedNonce(auth.ssecurity, form.get('_nonce')!), 'base64');
@@ -275,7 +275,7 @@ function messageClient(fail: string[] = [], malformed: string[] = []) {
                 ],
               };
       return new Response(JSON.stringify({ code: 0, result }));
-    }) as typeof fetch,
+    },
   });
   client.setSession(auth);
   return { client, calls };

@@ -377,7 +377,7 @@ export function DeviceControls({
   );
 }
 
-export function ClimateControl({
+function ClimateControl({
   device: d,
   disabled,
   onWrite,

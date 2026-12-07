@@ -265,8 +265,7 @@ export async function testIteration2161Ui(app, url, initial, screenshots) {
     );
     await page.screenshot({ path: path.join(screenshots, '2.1.6.1-家庭选择柔和边界.png') });
     await page.keyboard.press('Escape');
-    const trayUrl = new URL(url);
-    trayUrl.searchParams.set('tray', '1');
+    const trayUrl = new URL('tray.html', url);
     await page.goto(trayUrl.href);
     await page.locator('.tray-mode .environment-pill').waitFor({ state: 'visible' });
     await settle();

@@ -15,7 +15,7 @@ export function allowIpcSource(
       !request.username &&
       !request.password &&
       !request.hash &&
-      (request.search === '' || request.search === '?tray=1')
+      !request.search
     );
   } catch {
     return false;
@@ -29,14 +29,5 @@ export function allowWindowPermission(
   owned: boolean,
   mainFrame: boolean,
 ): boolean {
-  if (permission !== 'fullscreen' || !owned || !mainFrame) return false;
-  try {
-    const request = new URL(requestingUrl),
-      app = new URL(appUrl);
-    return (
-      request.protocol === 'file:' && request.host === app.host && request.pathname === app.pathname
-    );
-  } catch {
-    return false;
-  }
+  return permission === 'fullscreen' && allowIpcSource(requestingUrl, appUrl, owned, mainFrame);
 }

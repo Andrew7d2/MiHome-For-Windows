@@ -33,6 +33,8 @@ Windows 安装版登录后会自动把设置保存到 `<安装目录>\settings-b
 
 环境页可导出近 30 天记录；电量页可导出今日、本月设备明细及估算电费，区分云端、本地采集和缺失记录。设置中的历史备份独立于配置备份，只能恢复到原账号与家庭。设备详情的高级诊断展示型号、属性能力和最近读取路径，导出报告不含账号、设备标识、地址、密钥或属性值。
 
+2.3.1.0 会在读取旧版历史时按日期迁移本地记录，保留原有备份导入格式。安装及升级说明见 [INSTALLER.md](INSTALLER.md)。
+
 ## 从源码运行
 
 安装 Node.js 22 或更高版本和 pnpm，在项目目录执行：
@@ -47,7 +49,7 @@ pnpm start
 
 Git 仓库不提交 `vendor/go2rtc/go2rtc.exe`，忽略此二进制是有意的。Windows x64 开发者需安装 Go 1.27.4，执行上述组件构建命令后再运行测试或打包；脚本校验上游源码 SHA256，以提交的 go.mod/go.sum 重建并核对二进制 SHA256，失败时保留已有组件。源码 ZIP 已包含校验过的组件，可直接使用。完整构建方式见 `vendor/go2rtc/BUILD.md`。GitHub Actions 同样安装固定 Go 版本并在组件缺失时重建，不依赖私人文件或预先提交的 EXE。
 
-`pnpm dev` 可单独启动前端开发预览，桌面程序读取最近一次构建结果。统一静态与逻辑检查使用 `pnpm verify`。安装 Inno Setup 后，`pnpm package` 将 Windows x64 安装 EXE 和完整源码 ZIP 写入项目根目录的 `release`。打包后可运行 `pnpm test:ui` 进行隔离演示数据的桌面回归。 [安装与构建说明](INSTALLER.md)
+`pnpm dev` 可单独启动前端开发预览，桌面程序读取最近一次构建结果。统一静态与逻辑检查使用 `pnpm verify`。安装 Inno Setup 后，`pnpm package:public` 将使用现有原创图标的 Windows x64 安装 EXE、完整源码 ZIP 和 SHA-256 清单写入 `release`。公开源码树的默认 `pnpm package` 使用同一构建配置。打包后可运行 `pnpm test:ui` 进行隔离演示数据的桌面回归。 [安装与构建说明](INSTALLER.md)
 
 Windows 是主要支持平台。macOS/Linux 的构建入口为实验性质，不代表已经在对应系统完成运行和打包验证。固定版本视频组件的下载、校验和许可证见 [第三方声明](THIRD-PARTY-NOTICES.md)。
 

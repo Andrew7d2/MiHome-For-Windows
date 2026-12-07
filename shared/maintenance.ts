@@ -4,7 +4,7 @@ import type { Device, PropertyView } from './types';
 const percentageUnit = (property: PropertyView) =>
   ['percentage', 'percent', '%'].includes(property.unit ?? '');
 
-export function isConsumableLifespan(property: PropertyView): boolean {
+function isConsumableLifespan(property: PropertyView): boolean {
   if (!isConsumable(property)) return false;
   const label = `${property.name} ${property.description}`;
   if (/time|duration|时间|时长/i.test(label)) return false;

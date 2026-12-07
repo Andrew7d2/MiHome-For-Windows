@@ -14,10 +14,11 @@ export function useWeather(location?: WeatherLocation) {
     setWeather(null);
     setError('');
     setBusy(false);
-    if (!location) return;
+    if (!key) return;
+    const target = JSON.parse(key) as WeatherLocation;
     const polling = visiblePoll({
       interval: 15 * 60_000,
-      read: (force) => bridge.weather(location, force),
+      read: (force) => bridge.weather(target, force),
       onStart: () => {
         setBusy(true);
         setError('');

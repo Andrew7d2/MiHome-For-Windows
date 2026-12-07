@@ -1,9 +1,20 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { Bridge, Snapshot } from '../shared/types';
+import type { Bridge } from '../shared/types';
+import type { SnapshotUpdate } from '../shared/snapshot-sync';
+import {
+  IPC_REQUEST,
+  SNAPSHOT_UPDATE,
+  type IpcArgs,
+  type IpcMethod,
+  type IpcResult,
+} from '../shared/ipc';
 import { errorMessage } from '../shared/errors';
-const invoke = async (method: string, ...args: unknown[]) => {
+const invoke = async <M extends IpcMethod>(
+  method: M,
+  ...args: IpcArgs<M>
+): Promise<IpcResult<M>> => {
   try {
-    return await ipcRenderer.invoke('mihome', method, args);
+    return (await ipcRenderer.invoke(IPC_REQUEST, method, args)) as IpcResult<M>;
   } catch (error) {
     throw new Error(errorMessage(error));
   }
@@ -15,7 +26,8 @@ const bridge: Bridge = {
   dataFile: (operation, days) => invoke('dataFile', operation, days),
   diagnostics: (did) => invoke('diagnostics', did),
   exportDiagnostics: (did) => invoke('exportDiagnostics', did),
-  bootstrap: () => invoke('bootstrap'),
+  bootstrap: async () => (await invoke('bootstrap')).snapshot,
+  readSnapshot: () => invoke('bootstrap'),
   refresh: () => invoke('refresh'),
   selectHome: (id) => invoke('selectHome', id),
   setDemo: (enabled) => invoke('setDemo', enabled),
@@ -53,13 +65,13 @@ const bridge: Bridge = {
   weather: (location, force) => invoke('weather', location, force),
   selectWeatherCity: (location) => invoke('selectWeatherCity', location),
   minimize: () => {
-    void invoke('minimize');
+    void invoke('minimize').catch(() => {});
   },
   close: () => {
-    void invoke('close');
+    void invoke('close').catch(() => {});
   },
   showMain: () => {
-    void invoke('showMain');
+    void invoke('showMain').catch(() => {});
   },
   setTrayExpanded: (expanded) => invoke('setTrayExpanded', expanded),
   onOpenMessages: (fn) => {
@@ -72,10 +84,10 @@ const bridge: Bridge = {
     ipcRenderer.on('window-hidden', listener);
     return () => ipcRenderer.removeListener('window-hidden', listener);
   },
-  onSnapshot: (fn) => {
-    const listener = (_event: unknown, s: Snapshot) => fn(s);
-    ipcRenderer.on('snapshot', listener);
-    return () => ipcRenderer.removeListener('snapshot', listener);
+  onSnapshotUpdate: (fn) => {
+    const listener = (_event: unknown, update: SnapshotUpdate) => fn(update);
+    ipcRenderer.on(SNAPSHOT_UPDATE, listener);
+    return () => ipcRenderer.removeListener(SNAPSHOT_UPDATE, listener);
   },
 };
 contextBridge.exposeInMainWorld('mihome', bridge);

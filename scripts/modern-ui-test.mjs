@@ -238,6 +238,7 @@ export async function testModernUi(application, rendererUrl, initial, screenshot
     await close();
 
     await navigate('耗材');
+    await page.locator('.maintenance-panel').first().waitFor();
     assert.equal(await page.locator('.maintenance-panel').count(), 2);
     await page.locator('.maintenance-card').filter({ hasText: '无线开关' }).waitFor();
     assert.match(
@@ -248,16 +249,17 @@ export async function testModernUi(application, rendererUrl, initial, screenshot
     assert.ok(!(await page.locator('.page-content').innerText()).includes('fixture-secret-tag'));
     await page.screenshot({ path: path.join(screenshots, 'MiHome-Windows-电池与耗材.png') });
     await navigate('电量');
+    const history = page.getByRole('combobox', { name: '选择历史属性' });
+    await history.waitFor();
     assert.equal(
       await page.locator('.data-property-row').filter({ hasText: '无线开关' }).count(),
       0,
     );
-    const history = page.getByRole('combobox', { name: '选择历史属性' });
-    await history.waitFor();
     await history.click();
     await page.getByRole('listbox', { name: '选择历史属性' }).waitFor();
     await history.press('Escape');
     await navigate('设置');
+    await page.locator('#zoom').waitFor();
     assert.equal(await page.getByRole('button', { name: '体验演示', exact: true }).count(), 0);
     await page.locator('#zoom').click();
     await page.getByRole('option', { name: '125%', exact: true }).click();

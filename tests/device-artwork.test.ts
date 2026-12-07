@@ -15,8 +15,8 @@ function json(value: unknown, status = 200) {
 function fetcher(
   handler: (url: URL, init: RequestInit) => Response | Promise<Response>,
 ): typeof fetch {
-  return (async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
-    handler(new URL(String(url)), init ?? {})) as typeof fetch;
+  return async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    handler(new URL(String(url)), init ?? {});
 }
 function deferred() {
   let resolve!: () => void;

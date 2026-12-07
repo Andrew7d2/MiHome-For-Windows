@@ -10,7 +10,6 @@ import {
 } from '../../shared/environment';
 import type { Device } from '../../shared/types';
 import { Empty, SectionHeading } from './ui';
-import './environment.css';
 
 function Reading({ reading, metric }: { reading?: EnvironmentReading; metric: EnvironmentKey }) {
   const info = ENVIRONMENT_METRICS[metric];

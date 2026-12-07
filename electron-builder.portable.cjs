@@ -1,3 +1,5 @@
+const { brandConfig } = require('./scripts/brand-config.cjs');
+const brand = brandConfig();
 const { releaseVersion, build } = require('./package.json');
 
 module.exports = {
@@ -5,15 +7,19 @@ module.exports = {
   appId: 'MiHome.Windows.Desktop',
   productName: 'MiHome-Windows',
   buildVersion: releaseVersion.split('.').slice(0, 3).join('.'),
-  directories: { output: 'release-experimental' },
+  directories: { output: brand.portable },
   files: [
-    'dist/**/*',
-    'dist-electron/**/*',
+    { from: brand.renderer, to: 'dist' },
+    { from: brand.electron, to: 'dist-electron', filter: ['*.cjs', 'icon.png'] },
     '!dist-electron/*.ico',
     '!**/*.exe',
     'package.json',
     'LICENSE',
-    'THIRD-PARTY-NOTICES.md',
+    {
+      from: brand.mode === 'private' ? brand.electron : '.',
+      to: '.',
+      filter: ['THIRD-PARTY-NOTICES.md'],
+    },
     'licenses/**/*',
   ],
   extraResources: [],
@@ -21,7 +27,7 @@ module.exports = {
   artifactName: `MiHome-Windows-${releaseVersion}-experimental-\${os}-\${arch}.\${ext}`,
   mac: {
     target: ['dmg'],
-    icon: 'dist-electron/portable-icons/512x512.png',
+    icon: `${brand.electron}/portable-icons/512x512.png`,
     category: 'public.app-category.utilities',
     identity: null,
     notarize: false,
@@ -29,7 +35,7 @@ module.exports = {
   },
   linux: {
     target: ['AppImage'],
-    icon: 'dist-electron/portable-icons',
+    icon: `${brand.electron}/portable-icons`,
     category: 'Utility',
     executableName: 'mihome-windows',
     desktop: { entry: { Name: 'MiHome-Windows (Experimental)' } },

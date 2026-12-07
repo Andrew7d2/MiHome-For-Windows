@@ -1363,28 +1363,43 @@ test('account/home preferences and previous-home fallback survive a restart', as
   assert.deepEqual(restarted.snapshot.settings.favoriteIds, ['d2']);
 });
 
-test('background refresh persistence cannot overwrite a queued settings edit', async () => {
+test(
+  'background refresh persistence cannot overwrite a queued settings edit',
+  { timeout: 3000 },
+  async () => {
+    const { service, store } = await fixture();
+    service.snapshot.settings = { ...service.snapshot.settings, zoom: 1.1 };
+    const started = deferred<void>(),
+      release = deferred<void>();
+    let delay = true;
+    store.saveHandler = async (name) => {
+      if (name === 'settings.json' && delay) {
+        delay = false;
+        started.resolve();
+        await release.promise;
+      }
+    };
+    const refresh = service.refresh();
+    await started.promise;
+    const edit = service.saveSettings({ ...service.snapshot.settings, electricityPrice: 0.78 });
+    release.resolve();
+    await Promise.all([refresh, edit]);
+    assert.equal(service.snapshot.settings.electricityPrice, 0.78);
+    assert.equal(
+      (await store.read('settings.json', service.snapshot.settings)).electricityPrice,
+      0.78,
+    );
+  },
+);
+
+test('a background refresh skips an unchanged settings write', async () => {
   const { service, store } = await fixture();
-  const started = deferred<void>(),
-    release = deferred<void>();
-  let delay = true;
+  let writes = 0;
   store.saveHandler = async (name) => {
-    if (name === 'settings.json' && delay) {
-      delay = false;
-      started.resolve();
-      await release.promise;
-    }
+    if (name === 'settings.json') writes++;
   };
-  const refresh = service.refresh();
-  await started.promise;
-  const edit = service.saveSettings({ ...service.snapshot.settings, electricityPrice: 0.78 });
-  release.resolve();
-  await Promise.all([refresh, edit]);
-  assert.equal(service.snapshot.settings.electricityPrice, 0.78);
-  assert.equal(
-    (await store.read('settings.json', service.snapshot.settings)).electricityPrice,
-    0.78,
-  );
+  await service.refresh({ automatic: true });
+  assert.equal(writes, 0);
 });
 
 test('queued settings edits preserve independent changes from both windows', async () => {

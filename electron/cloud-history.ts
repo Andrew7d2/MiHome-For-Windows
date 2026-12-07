@@ -129,8 +129,8 @@ export async function environmentHistory(
     if (client.accountKey() !== account)
       throw new ProtocolError('账号已变化，云端历史读取已取消。', 'cancelled');
     const normalized = retention(points, now);
-    entries!.set(key, { at: now, points: normalized });
-    while (entries!.size > 8) entries!.delete(entries!.keys().next().value!);
+    entries.set(key, { at: now, points: normalized });
+    while (entries.size > 8) entries.delete(entries.keys().next().value!);
     return normalized;
   })();
   active.set(key, work);

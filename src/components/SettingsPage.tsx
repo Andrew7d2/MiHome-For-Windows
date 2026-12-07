@@ -18,6 +18,7 @@ import { EnvironmentSourceSettings } from './EnvironmentSourceSettings';
 import { OrderButtons } from './OrderButtons';
 import { DEFAULT_PAGE_ORDER, normalizePageOrder } from '../../shared/page-order';
 import { TraySpeakerSettings } from './TraySpeakerSettings';
+import { useSettingsDraft } from '../hooks/useSettingsDraft';
 
 export function SettingsPage({
   snapshot: s,
@@ -38,7 +39,17 @@ export function SettingsPage({
   onDirtyChange?: (dirty: boolean) => void;
   draftRevision?: number;
 }) {
-  const [draft, setDraft] = useState(s.settings);
+  const {
+    draft,
+    base,
+    dirty,
+    conflicts,
+    acknowledged,
+    setAcknowledged,
+    externalChange,
+    reset,
+    update,
+  } = useSettingsDraft(s.settings, draftRevision, onDirtyChange);
   const settingsRoot = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [release, setRelease] =
@@ -55,54 +66,8 @@ export function SettingsPage({
       active = false;
     };
   }, []);
-  const [base, setBase] = useState(s.settings);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const baseRef = useRef(base);
-  baseRef.current = base;
-  const [conflicts, setConflicts] = useState<string[]>([]);
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [externalChange, setExternalChange] = useState(false);
   const [validation, setValidation] = useState('');
   const [pageSorting, setPageSorting] = useState(false);
-  const dirty = !settingsEqual(draft, base);
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
-  useEffect(() => {
-    const localDirty = !settingsEqual(draftRef.current, baseRef.current);
-    const merged = mergeSettingsDraft(baseRef.current, draftRef.current, s.settings);
-    setBase(s.settings);
-    setDraft(merged.settings);
-    if (settingsEqual(merged.settings, s.settings)) {
-      setConflicts([]);
-      setAcknowledged(false);
-      setExternalChange(false);
-    } else if (localDirty) {
-      setExternalChange(true);
-      setConflicts((previous) => [...new Set([...previous, ...merged.conflicts])]);
-      if (merged.conflicts.length) setAcknowledged(false);
-    }
-  }, [JSON.stringify(s.settings)]);
-  useEffect(() => {
-    setBase(s.settings);
-    setDraft(s.settings);
-    setConflicts([]);
-    setAcknowledged(false);
-    setExternalChange(false);
-  }, [draftRevision]);
-  const update = <K extends keyof Settings>(key: K, value: Settings[K]) =>
-    setDraft({ ...draft, [key]: value });
   const pages = orderedNavigation(draft.pageOrder).filter((item) => item.id !== 'settings');
   const defaultPageOrder = settingsEqual(normalizePageOrder(draft.pageOrder), DEFAULT_PAGE_ORDER);
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -494,11 +459,7 @@ export function SettingsPage({
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  setDraft(s.settings);
-                  setBase(s.settings);
-                  setConflicts([]);
-                  setAcknowledged(false);
-                  setExternalChange(false);
+                  reset();
                   setValidation('');
                   setPageSorting(false);
                 }}
@@ -623,7 +584,7 @@ export function SettingsPage({
   );
 }
 
-export function Toggle({
+function Toggle({
   id,
   checked,
   onChange,

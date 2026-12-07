@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 const fixture = `
 import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
-import '/src/styles.css';import '/src/controls.css';import '/src/tray.css';import '/src/scene-cards.css';import '/src/theme.css';import '/src/iteration-2161.css';
+import '/src/styles.css';import '/src/controls.css';import '/src/tray.css';import '/src/scene-cards.css';import '/src/theme.css';import '/src/desktop-layout.css';
 import {ScenesPage} from '/src/pages/HouseholdPages.tsx';import {demoSnapshot} from '/shared/demo.ts';
 const initial=demoSnapshot();initial.mode='live';initial.account={id:'owner',name:'测试'};initial.homeId='home';initial.homes=[{id:'home',name:'家庭',rooms:[]}];initial.settings.dailyTasks=[];
 const persisted=localStorage.getItem('daily-fixture-settings');if(persisted)initial.settings=JSON.parse(persisted);

@@ -95,7 +95,7 @@ test('real 81ac1 clock-key is removed while recording and guard configuration st
   );
   assert.equal(captured81Spec.properties.length, 4, 'Filtering cannot mutate the cached full spec');
   assert.equal(result.properties[0].values?.length, 3);
-  result.properties[0].values![0].description = 'changed';
+  result.properties[0].values[0].description = 'changed';
   assert.equal(
     captured81Spec.properties[0].values![0].description,
     '不录制',

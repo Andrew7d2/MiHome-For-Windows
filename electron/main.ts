@@ -1,4 +1,6 @@
 import { MessageNotificationPoller } from './message-notification-poller';
+import { SnapshotWindows } from './snapshot-windows';
+import { DesktopRefresh } from './desktop-refresh';
 import { dataFile } from './data-files';
 import { SyncNotifications } from './sync-notifications';
 const syncNotifications = new SyncNotifications();
@@ -25,7 +27,8 @@ import {
 } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { allowIpcSource, allowWindowPermission } from './window-permissions';
+import { allowWindowPermission } from './window-permissions';
+import { registerIpc } from './ipc-handlers';
 import { mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { HomeService } from './service';
@@ -47,7 +50,6 @@ import { forgetAccountAfterPersistence } from './account-operations';
 import { desktopWindowBounds, trayLayout, TRAY_PANEL_HEIGHT } from './tray-layout';
 import { startupVisibility } from './startup-visibility';
 import { MijiaClient, type AuthSession } from './protocol';
-import type { DevicePropertyRequest } from '../shared/types';
 import { APP_NAME, APP_VERSION, RELEASE_REPOSITORY } from '../shared/version';
 import { checkRelease, type ReleaseUpdate } from './release-check';
 import { CameraPlayer } from './camera-player';
@@ -65,6 +67,23 @@ let main: BrowserWindow | null = null,
   tray: Tray | null = null,
   quitting = false;
 let service: HomeService;
+const snapshotWindows = new SnapshotWindows();
+const windowFile = (role: 'main' | 'tray') =>
+  path.join(__dirname, '../dist', role === 'tray' ? 'tray.html' : 'index.html');
+function desktopWindow(id?: number) {
+  if (main && !main.isDestroyed() && main.webContents.id === id)
+    return {
+      window: main,
+      role: 'main' as const,
+      expectedUrl: pathToFileURL(windowFile('main')).href,
+    };
+  if (trayWindow && !trayWindow.isDestroyed() && trayWindow.webContents.id === id)
+    return {
+      window: trayWindow,
+      role: 'tray' as const,
+      expectedUrl: pathToFileURL(windowFile('tray')).href,
+    };
+}
 let dailyTaskScheduler: DailyTaskScheduler | undefined;
 let windowsAutomation: WindowsAutomation | undefined;
 let windowsAutomationTimer: NodeJS.Timeout | undefined;
@@ -87,7 +106,20 @@ protocol.registerSchemesAsPrivileged([
     },
   },
 ]);
-let pollTimer: NodeJS.Timeout;
+const desktopRefresh = new DesktopRefresh({
+  scope: () => [
+    service.snapshot.mode,
+    service.snapshot.account?.id,
+    service.snapshot.homeId,
+    service.scopeGeneration,
+  ],
+  online: () => net.isOnline(),
+  refresh: () => service.refresh({ automatic: true }),
+  report: (error) => {
+    const event = syncNotifications.update(service.snapshot, error);
+    if (event) service.notice(event.title, event.body, event.level);
+  },
+});
 let registeredShortcut = '';
 let attemptedShortcut = '';
 let accountChange = 0;
@@ -215,7 +247,7 @@ function toggleTray() {
       },
     });
     secure(trayWindow);
-    void trayWindow.loadFile(path.join(__dirname, '../dist/index.html'), { query: { tray: '1' } });
+    void trayWindow.loadFile(windowFile('tray'));
     trayWindow.on('blur', () => {
       const point = screen.getCursorScreenPoint(),
         bounds = tray?.getBounds();
@@ -249,7 +281,7 @@ function secure(window: BrowserWindow) {
     window.webContents.send('window-hidden');
     void cameraPlayer?.stopOwner(owner);
   };
-  const refreshSnapshot = () => window.webContents.send('snapshot', service.snapshot);
+  const refreshSnapshot = () => snapshotWindows.send(window, () => service.snapshotFrame());
   window.on('hide', resetDetails);
   window.on('minimize', resetDetails);
   window.on('show', refreshSnapshot);
@@ -258,27 +290,26 @@ function secure(window: BrowserWindow) {
   window.webContents.on('destroyed', () => void cameraPlayer?.stopOwner(owner));
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
-  const appUrl = pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
-  const owned = (id?: number) =>
-    [main, trayWindow].some((w) => w && !w.isDestroyed() && w.webContents.id === id);
+  const permissionAllowed = (
+    id: number | undefined,
+    permission: string,
+    url: string,
+    mainFrame: boolean,
+  ) => {
+    const source = desktopWindow(id);
+    return !!source && allowWindowPermission(permission, url, source.expectedUrl, true, mainFrame);
+  };
   window.webContents.session.setPermissionRequestHandler(
     (contents, permission, callback, details) =>
       callback(
-        allowWindowPermission(
-          permission,
-          details.requestingUrl,
-          appUrl,
-          owned(contents.id),
-          details.isMainFrame,
-        ),
+        permissionAllowed(contents.id, permission, details.requestingUrl, details.isMainFrame),
       ),
   );
   window.webContents.session.setPermissionCheckHandler((contents, permission, _origin, details) =>
-    allowWindowPermission(
+    permissionAllowed(
+      contents?.id,
       permission,
       details.requestingUrl ?? contents?.getURL() ?? '',
-      appUrl,
-      owned(contents?.id),
       details.isMainFrame,
     ),
   );
@@ -311,28 +342,7 @@ function configureDesktop() {
     }
   }
   configureHomeActionShortcut();
-  clearInterval(pollTimer);
-  pollTimer = setInterval(() => {
-    const scope = JSON.stringify([
-      service.snapshot.mode,
-      service.snapshot.account?.id,
-      service.snapshot.homeId,
-    ]);
-    const report = (error?: unknown) => {
-      if (
-        scope !==
-        JSON.stringify([
-          service.snapshot.mode,
-          service.snapshot.account?.id,
-          service.snapshot.homeId,
-        ])
-      )
-        return;
-      const event = syncNotifications.update(service.snapshot, error);
-      if (event) service.notice(event.title, event.body, event.level);
-    };
-    void service.refresh({ automatic: true }).then(() => report(), report);
-  }, service.snapshot.settings.refreshSeconds * 1000);
+  desktopRefresh.configure(service.snapshot.settings.refreshSeconds);
 }
 app.setName(APP_NAME);
 const dataDirectory = path.resolve(
@@ -353,12 +363,12 @@ if (!app.requestSingleInstanceLock()) {
     messagePoller?.stop();
     clearInterval(messagePollTimer);
     clearInterval(deviceStateTimer);
+    desktopRefresh.stop();
     cameraPlayer?.shutdown();
     service?.client.close?.();
   });
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
-    clearInterval(pollTimer);
   });
   void app
     .whenReady()
@@ -431,7 +441,7 @@ if (!app.requestSingleInstanceLock()) {
       };
       service = new HomeService(
         store,
-        (s) => {
+        (s, update) => {
           configureHomeActionShortcut();
           notificationEvents.snapshot(s).forEach(showSystemNotification);
           void messagePoller?.tick();
@@ -441,9 +451,8 @@ if (!app.requestSingleInstanceLock()) {
             void cameraPlayer?.stopAll();
             windowsAutomation?.reset();
           }
-          for (const w of [main, trayWindow])
-            if (w && !w.isDestroyed() && w.isVisible() && !w.isMinimized())
-              w.webContents.send('snapshot', s);
+          for (const window of [main, trayWindow])
+            snapshotWindows.send(window, () => service.snapshotFrame(), update);
         },
         saveAuth,
         new MijiaClient({
@@ -467,7 +476,10 @@ if (!app.requestSingleInstanceLock()) {
       );
       const cameraExecutable = app.isPackaged
         ? path.join(process.resourcesPath, 'camera/go2rtc.exe')
-        : path.join(__dirname, '../vendor/go2rtc/go2rtc.exe');
+        : path.join(
+            process.env.MIHOME_DEV_ROOT ?? path.resolve(__dirname, '..'),
+            'vendor/go2rtc/go2rtc.exe',
+          );
       cameraPlayer = new CameraPlayer(
         cameraExecutable,
         (did, quality, lens, homeId) => service.cameraSource(did, quality, lens, homeId),
@@ -586,280 +598,163 @@ if (!app.requestSingleInstanceLock()) {
       main.webContents.once('did-finish-load', () => {
         if (launchVisibility.main) showMain();
       });
-      ipcMain.handle('mihome', async (event, method: unknown, args: unknown) => {
-        if (
-          !allowIpcSource(
-            event.senderFrame?.url ?? '',
-            pathToFileURL(path.join(__dirname, '../dist/index.html')).href,
-            [main, trayWindow].some(
-              (window) => window && !window.isDestroyed() && window.webContents === event.sender,
-            ),
-            event.senderFrame !== null && event.senderFrame === event.sender.mainFrame,
-          ) ||
-          typeof method !== 'string' ||
-          !/^[a-zA-Z][a-zA-Z0-9]{0,63}$/.test(method) ||
-          !Array.isArray(args) ||
-          args.length > 5
-        )
-          throw new Error('请求无效');
-        try {
-          switch (method) {
-            case 'releaseUpdate': {
-              await releaseCheck;
-              return (
-                availableRelease && {
-                  version: availableRelease.version,
-                  notes: availableRelease.notes,
-                }
-              );
-            }
-            case 'openReleaseUpdate':
-              if (availableRelease) await shell.openExternal(availableRelease.url);
-              return;
-            case 'cameraCapabilities':
-              return service.cameraCapabilities(args[0] as string);
-            case 'dataFile':
-              return dataFile(
-                service,
-                BrowserWindow.fromWebContents(event.sender)!,
-                args[0],
-                args[1],
-              );
-            case 'diagnostics':
-              return service.diagnostics(args[0] as string);
-            case 'exportDiagnostics': {
-              const report = service.diagnostics(args[0] as string);
-              const result = await dialog.showSaveDialog(
-                BrowserWindow.fromWebContents(event.sender)!,
-                {
-                  title: '导出脱敏诊断',
-                  defaultPath: 'MiHome-Windows-diagnostic.json',
-                  filters: [{ name: '诊断报告', extensions: ['json'] }],
-                },
-              );
-              if (result.canceled || !result.filePath) return false;
-              await writeFile(result.filePath, JSON.stringify(report, null, 2), { mode: 0o600 });
-              return true;
-            }
-            case 'bootstrap':
-              return service.send();
-            case 'refresh':
-              return await service.refresh();
-            case 'selectHome':
-              return await service.selectHome(args[0] as string);
-            case 'setDemo':
-              accountChange++;
-              return await service.setDemo(args[0] as boolean);
-            case 'loginStart': {
-              accountChange++;
-              const result = await service.loginStart();
-              if ('status' in result) configureDesktop();
-              return result;
-            }
-            case 'loginPoll': {
-              const result = await service.loginPoll(args[0] as string);
-              if (result.status === 'success') configureDesktop();
-              return result;
-            }
-            case 'logout':
-              accountChange++;
-              return await service.logout();
-            case 'accounts':
-              return service.snapshot.mode === 'demo' ? [] : await accountVault.list();
-            case 'switchAccount': {
-              const id = args[0];
-              if (typeof id !== 'string' || !id || id.length > 200) throw new Error('账号无效');
-              const revision = ++accountChange;
-              const session = await accountVault.read(id);
-              if (revision !== accountChange) throw new Error('账号选择已改变，请重新操作。');
-              if (!session) throw new Error('账号已移除，请重新扫码。');
-              const result = await service.activateAccount(session);
-              configureDesktop();
-              return result;
-            }
-            case 'forgetAccount': {
-              const id = args[0];
-              if (typeof id !== 'string' || !id || id.length > 200) throw new Error('账号无效');
-              accountChange++;
-              if (service.snapshot.account?.id === id || service.client.getSession()?.userId === id)
-                await service.logout();
-              await forgetAccountAfterPersistence(accountVault, id, authPersistence);
-              return service.send();
-            }
-            case 'speakerMusic':
-              return await service.speakerMusic(
-                args[0] as string,
-                args[1] as string | undefined,
-                args[2] as number | undefined,
-              );
-            case 'playSpeakerMusic':
-              return await service.playSpeakerMusic(
-                args[0] as string,
-                args[1] as import('../shared/speaker-music').SpeakerSelection,
-              );
-            case 'setSpeakerMode':
-              return await service.setSpeakerMode(
-                args[0] as string,
-                args[1] as import('../shared/speaker-music').SpeakerPlayMode,
-              );
-            case 'seekSpeaker':
-              return await service.seekSpeaker(
-                args[0] as string,
-                args[1] as number,
-                args[2] as string,
-              );
-            case 'getDevice':
-              return await service.getDevice(args[0] as string);
-            case 'setTrayExpanded':
-              if (event.sender.id !== trayWindow?.webContents.id || typeof args[0] !== 'boolean')
-                return;
-              trayExpanded = args[0];
-              if (trayWindow.isVisible()) positionTray();
-              return;
-            case 'securityCameras':
-              return await service.securityCameras();
-            case 'startCamera':
-              if (process.platform !== 'win32') throw new Error('当前实时视频组件仅支持 Windows。');
-              return await cameraPlayer!.start(
-                event.sender.id,
-                args[0] as string,
-                args[1] as import('../shared/types').CameraQuality,
-                args[2] as import('../shared/types').CameraLens | undefined,
-                args[3] as string | undefined,
-              );
-            case 'moveCamera':
-              return cameraPlayer!.move(
-                event.sender.id,
-                args[0] as string,
-                args[1] as import('../shared/types').CameraDirection,
-              );
-            case 'cancelCamera':
-              return cameraPlayer!.cancel(
-                event.sender.id,
-                args[0] as string,
-                args[1] as import('../shared/types').CameraLens | undefined,
-              );
-            case 'stopCamera':
-              if (typeof args[0] !== 'string') throw new Error('观看请求无效。');
-              return await cameraPlayer!.stop(args[0], event.sender.id);
-            case 'configureCameraNetwork': {
-              if (
-                typeof args[0] !== 'string' ||
-                (args[1] !== 'allow' && args[1] !== 'remove') ||
-                !BrowserWindow.fromWebContents(event.sender)?.isVisible()
-              )
-                throw new Error('摄像头网络授权请求无效。');
-              if (cameraNetworkBusy) throw new Error('请先完成当前网络授权。');
-              const ip = service.cameraNetworkAddress(args[0], args[1]);
-              cameraNetworkBusy = true;
-              try {
-                await configureCameraFirewall(cameraExecutable, ip, args[1], args[0]);
-              } finally {
-                cameraNetworkBusy = false;
-              }
-              return;
-            }
-            case 'setProperty':
-              return await service.setProperty(args[0] as DevicePropertyRequest);
-            case 'invokeAction':
-              return await service.invokeAction(
-                args[0] as string,
-                args[1] as number,
-                args[2] as number,
-                args[3] as unknown[],
-              );
-            case 'runScene':
-              return await service.runScene(args[0] as string);
-            case 'runHomeAction':
-              return await service.runHomeAction(
-                args[0] as import('../shared/home-actions').HomeAction,
-                args[1] as string | undefined,
-              );
-            case 'sendVoice':
-              return await service.sendVoice(args[0] as string, args[1] as string);
-            case 'startWasherDraft':
-              return await service.startWasherDraft(
-                args[0] as string,
-                args[1] as Record<string, unknown>,
-              );
-            case 'history':
-              return await service.history(args[0] as number);
-            case 'deviceHistory':
-              return await service.deviceHistory(args[0] as string, args[1] as number);
-            case 'energyHistory':
-              return await service.energyHistory(args[0] as number);
-            case 'weatherCities':
-              return await weatherService.search(args[0]);
-            case 'weather':
-              return await weatherService.read(args[0], args[1]);
-            case 'selectWeatherCity': {
-              const location = validateWeatherLocation(args[0]);
-              return await service.saveSettings({
-                ...service.snapshot.settings,
-                weatherLocation: location,
-                weatherCity: location.name,
-              });
-            }
-            case 'messages':
-              return await service.messages();
-            case 'saveSettings': {
-              const s = await service.saveSettings(args[0], args[1], args[2]);
-              configureDesktop();
-              return s;
-            }
-            case 'backup': {
-              const result = await dialog.showSaveDialog(main!, {
-                title: '导出配置备份',
-                defaultPath: 'MiHome-Windows-settings.json',
-                filters: [{ name: '配置文件', extensions: ['json'] }],
-              });
-              if (result.canceled || !result.filePath) return false;
-              await writeFile(
-                result.filePath,
-                JSON.stringify(createSettingsBackup(service.snapshot.settings), null, 2),
-              );
-              return true;
-            }
-            case 'restore': {
-              const scope = orderScope(service.snapshot);
-              const result = await dialog.showOpenDialog(main!, {
-                title: '恢复配置备份',
-                properties: ['openFile'],
-                filters: [{ name: '配置文件', extensions: ['json'] }],
-              });
-              if (result.canceled || !result.filePaths[0]) return null;
-              const backup = await readSettingsBackupFile(result.filePaths[0]);
-              if (scope !== orderScope(service.snapshot))
-                throw new Error('账号或家庭已切换，请重新选择备份。');
-              const s = await service.restoreSettings(
-                parseSettingsBackup(backup),
-                settingsBackupAccount(backup),
-              );
-              configureDesktop();
-              return s;
-            }
-            case 'minimize':
-              BrowserWindow.fromWebContents(event.sender)?.minimize();
-              return;
-            case 'close':
-              BrowserWindow.fromWebContents(event.sender)?.close();
-              return;
-            case 'showMain':
-              showMain();
-              trayWindow?.hide();
-              return;
-            default:
-              throw new Error('功能不可用');
+      registerIpc(ipcMain, desktopWindow, {
+        async releaseUpdate() {
+          await releaseCheck;
+          return (
+            availableRelease && { version: availableRelease.version, notes: availableRelease.notes }
+          );
+        },
+        async openReleaseUpdate() {
+          if (availableRelease) await shell.openExternal(availableRelease.url);
+        },
+        cameraCapabilities: (_, did) => service.cameraCapabilities(did),
+        dataFile: ({ window }, operation, days) => dataFile(service, window, operation, days),
+        diagnostics: (_, did) => service.diagnostics(did),
+        async exportDiagnostics({ window }, did) {
+          const report = service.diagnostics(did);
+          const result = await dialog.showSaveDialog(window, {
+            title: '导出脱敏诊断',
+            defaultPath: 'MiHome-Windows-diagnostic.json',
+            filters: [{ name: '诊断报告', extensions: ['json'] }],
+          });
+          if (result.canceled || !result.filePath) return false;
+          await writeFile(result.filePath, JSON.stringify(report, null, 2), { mode: 0o600 });
+          return true;
+        },
+        bootstrap: () => service.snapshotFrame(),
+        refresh: () => service.refresh(),
+        selectHome: (_, id) => service.selectHome(id),
+        setDemo(_, enabled) {
+          accountChange++;
+          return service.setDemo(enabled);
+        },
+        async loginStart() {
+          accountChange++;
+          const result = await service.loginStart();
+          if ('status' in result) configureDesktop();
+          return result;
+        },
+        async loginPoll(_, id) {
+          const result = await service.loginPoll(id);
+          if (result.status === 'success') configureDesktop();
+          return result;
+        },
+        logout() {
+          accountChange++;
+          return service.logout();
+        },
+        accounts: () => (service.snapshot.mode === 'demo' ? [] : accountVault.list()),
+        async switchAccount(_, id) {
+          const revision = ++accountChange;
+          const session = await accountVault.read(id);
+          if (revision !== accountChange) throw new Error('账号选择已改变，请重新操作。');
+          if (!session) throw new Error('账号已移除，请重新扫码。');
+          const result = await service.activateAccount(session);
+          configureDesktop();
+          return result;
+        },
+        async forgetAccount(_, id) {
+          accountChange++;
+          if (service.snapshot.account?.id === id || service.client.getSession()?.userId === id)
+            await service.logout();
+          await forgetAccountAfterPersistence(accountVault, id, authPersistence);
+          return service.send();
+        },
+        speakerMusic: (_, did, listId, offset) => service.speakerMusic(did, listId, offset),
+        playSpeakerMusic: (_, did, selection) => service.playSpeakerMusic(did, selection),
+        setSpeakerMode: (_, did, mode) => service.setSpeakerMode(did, mode),
+        seekSpeaker: (_, did, position, trackId) => service.seekSpeaker(did, position, trackId),
+        getDevice: (_, did) => service.getDevice(did),
+        setTrayExpanded({ window }, expanded) {
+          trayExpanded = expanded;
+          if (window.isVisible()) positionTray();
+        },
+        securityCameras: () => service.securityCameras(),
+        startCamera({ window }, did, quality, lens, homeId) {
+          if (process.platform !== 'win32') throw new Error('当前实时视频组件仅支持 Windows。');
+          return cameraPlayer!.start(window.webContents.id, did, quality, lens, homeId);
+        },
+        moveCamera: ({ window }, id, direction) =>
+          cameraPlayer!.move(window.webContents.id, id, direction),
+        async cancelCamera({ window }, did, lens) {
+          await cameraPlayer!.cancel(window.webContents.id, did, lens);
+        },
+        stopCamera: ({ window }, id) => cameraPlayer!.stop(id, window.webContents.id),
+        async configureCameraNetwork(_, did, mode) {
+          if (cameraNetworkBusy) throw new Error('请先完成当前网络授权。');
+          const ip = service.cameraNetworkAddress(did, mode);
+          cameraNetworkBusy = true;
+          try {
+            await configureCameraFirewall(cameraExecutable, ip, mode, did);
+          } finally {
+            cameraNetworkBusy = false;
           }
-        } catch (error) {
-          const safe =
-            error instanceof Error && /^[\u3400-\u9fff]/.test(error.message)
-              ? error.message
-              : '操作失败，请刷新后重试。';
-          throw new Error(safe);
-        }
+        },
+        setProperty: (_, request) => service.setProperty(request),
+        invokeAction: (_, did, siid, aiid, input) => service.invokeAction(did, siid, aiid, input),
+        runScene: (_, id) => service.runScene(id),
+        runHomeAction: (_, action, sceneId) => service.runHomeAction(action, sceneId),
+        sendVoice: (_, did, text) => service.sendVoice(did, text),
+        startWasherDraft: (_, did, draft) => service.startWasherDraft(did, draft),
+        history: (_, days) => service.history(days),
+        deviceHistory: (_, did, days) => service.deviceHistory(did, days),
+        energyHistory: (_, days) => service.energyHistory(days),
+        weatherCities: (_, query) => weatherService.search(query),
+        weather: (_, location, force) => weatherService.read(location, force),
+        selectWeatherCity(_, rawLocation) {
+          const location = validateWeatherLocation(rawLocation);
+          return service.saveSettings({
+            ...service.snapshot.settings,
+            weatherLocation: location,
+            weatherCity: location.name,
+          });
+        },
+        messages: () => service.messages(),
+        async saveSettings(_, settings, base, scope) {
+          const s = await service.saveSettings(settings, base, scope);
+          configureDesktop();
+          return s;
+        },
+        async backup({ window }) {
+          const result = await dialog.showSaveDialog(main ?? window, {
+            title: '导出配置备份',
+            defaultPath: 'MiHome-Windows-settings.json',
+            filters: [{ name: '配置文件', extensions: ['json'] }],
+          });
+          if (result.canceled || !result.filePath) return false;
+          await writeFile(
+            result.filePath,
+            JSON.stringify(createSettingsBackup(service.snapshot.settings), null, 2),
+          );
+          return true;
+        },
+        async restore({ window }) {
+          const scope = orderScope(service.snapshot);
+          const result = await dialog.showOpenDialog(main ?? window, {
+            title: '恢复配置备份',
+            properties: ['openFile'],
+            filters: [{ name: '配置文件', extensions: ['json'] }],
+          });
+          if (result.canceled || !result.filePaths[0]) return null;
+          const backup = await readSettingsBackupFile(result.filePaths[0]);
+          if (scope !== orderScope(service.snapshot))
+            throw new Error('账号或家庭已切换，请重新选择备份。');
+          const s = await service.restoreSettings(
+            parseSettingsBackup(backup),
+            settingsBackupAccount(backup),
+          );
+          configureDesktop();
+          return s;
+        },
+        minimize: ({ window }) => window.minimize(),
+        close: ({ window }) => window.close(),
+        showMain() {
+          showMain();
+          trayWindow?.hide();
+        },
       });
-      await main.loadFile(path.join(__dirname, '../dist/index.html'));
+      await main.loadFile(windowFile('main'));
       tray = process.platform === 'win32' ? new Tray(desktopIcon) : new Tray(icon());
       tray.setToolTip('MiHome-Windows');
       tray.on('click', () => {
@@ -901,7 +796,10 @@ if (!app.requestSingleInstanceLock()) {
         },
       });
       messagePollTimer = setInterval(() => void messagePoller?.tick(), 1000);
-      deviceStateTimer = setInterval(() => void service.syncDeviceStates(), 15_000);
+      deviceStateTimer = setInterval(() => {
+        desktopRefresh.observeNetwork();
+        void service.syncDeviceStates();
+      }, 15_000);
       await service.init(auth);
       if (process.argv.includes('--demo')) await service.setDemo(true);
       dailyTaskScheduler = new DailyTaskScheduler({
@@ -948,6 +846,7 @@ if (!app.requestSingleInstanceLock()) {
         if (process.argv.includes('--windows-login')) void windowsAutomation.signal('login');
       }
       powerMonitor.on('suspend', () => {
+        desktopRefresh.suspend();
         dailyTaskScheduler?.suspend();
         windowsAutomation?.reset(true);
       });
@@ -955,6 +854,7 @@ if (!app.requestSingleInstanceLock()) {
         void dailyTaskScheduler?.resume();
         windowsAutomation?.reset(false);
         void windowsAutomation?.signal('resume');
+        desktopRefresh.resume();
       });
       configureDesktop();
       if (launchVisibility.trayPanel) toggleTray();

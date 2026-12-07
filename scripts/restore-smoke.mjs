@@ -1,3 +1,4 @@
+import { brandConfig } from './brand-config.cjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +14,8 @@ assert.ok(
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const application = await _electron.launch({
-  executablePath: override ?? path.join(project, 'release/win-unpacked/MiHome-Windows.exe'),
+  executablePath:
+    override ?? path.join(project, `${brandConfig().release}/win-unpacked/MiHome-Windows.exe`),
   args: [],
   env,
   timeout: 30000,

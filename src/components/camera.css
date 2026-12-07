@@ -31,7 +31,7 @@
 }
 .camera-quality button.selected {
   background: #fff;
-  color: #078c68;
+  color: var(--positive-text);
   box-shadow: 0 2px 7px #184b3910;
 }
 .camera-quality button:disabled {

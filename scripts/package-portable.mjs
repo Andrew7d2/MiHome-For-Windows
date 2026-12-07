@@ -1,3 +1,4 @@
+import { brandConfig } from './brand-config.cjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -14,8 +15,8 @@ if (!['mac', 'linux'].includes(target) || !['x64', 'arm64'].includes(arch))
 if (process.platform !== (target === 'mac' ? 'darwin' : 'linux'))
   throw new Error('Experimental packages must be built on their target operating system.');
 
-const source = PNG.sync.read(await readFile(path.join(project, 'assets/icon.png')));
-const directory = path.join(project, 'dist-electron/portable-icons');
+const source = PNG.sync.read(await readFile(path.join(project, brandConfig().png)));
+const directory = path.join(project, brandConfig().electron, 'portable-icons');
 await mkdir(directory, { recursive: true });
 for (const size of [16, 32, 48, 64, 128, 256, 512])
   await writeFile(

@@ -7,7 +7,8 @@
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
   --cyan: #10b88a;
-  --cyan-dark: #078c68;
+  --positive-text: #078c68;
+  --cyan-dark: var(--positive-text);
   --cyan-soft: #e9f8f2;
   --muted: #8493a2;
   --border: #e9eef3;
@@ -1125,7 +1126,7 @@ button:active:not(:disabled) {
   color: #91a8b6;
 }
 .device-card.compact .compact-device-disclosure:hover {
-  color: #078c68;
+  color: var(--positive-text);
   background: #edf8f4;
 }
 .devices-grid {
@@ -2902,10 +2903,7 @@ button:active:not(:disabled) {
 }
 
 @media (min-width: 1500px) {
-  .page-content {
-    padding-left: 40px;
-    padding-right: 40px;
-  }
+  .page-content,
   .topbar {
     padding-left: 40px;
     padding-right: 40px;
@@ -2929,9 +2927,7 @@ button:active:not(:disabled) {
   .notice-card {
     padding: 15px;
   }
-  .favorite-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
+  .favorite-grid,
   .devices-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
@@ -3044,9 +3040,7 @@ button:active:not(:disabled) {
     flex-direction: column;
     gap: 18px;
   }
-  .has-drawer .scenes-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .has-drawer .scenes-grid,
   .has-drawer .full-room-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3149,10 +3143,7 @@ button:active:not(:disabled) {
   .topbar h1 {
     font-size: 24px;
   }
-  .topbar {
-    padding-left: 21px;
-    padding-right: 21px;
-  }
+  .topbar,
   .page-content {
     padding-left: 21px;
     padding-right: 21px;
@@ -3183,17 +3174,13 @@ button:active:not(:disabled) {
     grid-template-columns: 1fr 1fr;
   }
   .has-drawer .favorite-grid,
-  .favorite-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+  .favorite-grid,
   .has-drawer .devices-grid,
   .devices-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .has-drawer .metric-grid,
-  .metric-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .metric-grid,
   .scenes-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3345,9 +3332,7 @@ button:active:not(:disabled) {
   .section-heading h2 {
     font-size: 14px;
   }
-  .section-heading p {
-    font-size: 9px;
-  }
+  .section-heading p,
   .section-heading .text-button {
     font-size: 9px;
   }

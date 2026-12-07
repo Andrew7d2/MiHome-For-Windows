@@ -15,11 +15,10 @@ const auth: AuthSession = {
   saveTime: 0,
 };
 const json = (data: unknown) => new Response('&&&START&&&' + JSON.stringify({ code: 0, data }));
-const mockFetch = (
-  handler: (url: string, init: RequestInit) => Response | Promise<Response>,
-): typeof fetch =>
-  (async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
-    handler(String(url), init ?? {})) as typeof fetch;
+const mockFetch =
+  (handler: (url: string, init: RequestInit) => Response | Promise<Response>): typeof fetch =>
+  async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    handler(String(url), init ?? {});
 
 test('account profile uses the exact official read-only endpoint and minimal account cookies', async () => {
   let calls = 0;

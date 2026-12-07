@@ -1,3 +1,4 @@
+import { brandConfig } from './brand-config.cjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,8 @@ const executable = process.argv.find((arg) => arg.startsWith('--executable='))?.
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const application = await _electron.launch({
-  executablePath: executable ?? path.join(project, 'release/win-unpacked/MiHome-Windows.exe'),
+  executablePath:
+    executable ?? path.join(project, `${brandConfig().release}/win-unpacked/MiHome-Windows.exe`),
   args: process.env.MIHOME_REQUIRE_SPEAKER_STATE === '1' ? ['--tray'] : [],
   env,
   timeout: 30_000,
@@ -39,7 +41,7 @@ try {
         ? '播放'
         : null;
     assert.ok(expected);
-    const tray = application.windows().find((window) => window.url().includes('tray=1'));
+    const tray = application.windows().find((window) => window.url().endsWith('/tray.html'));
     assert.ok(tray);
     await tray.waitForFunction(
       (expected) =>

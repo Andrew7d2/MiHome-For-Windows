@@ -14,5 +14,13 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "electron", "shared", "tests", "vite.config.ts"]
+  "include": [
+    "src",
+    "electron",
+    "shared",
+    "tests",
+    "scripts/perf-*.ts",
+    "scripts/perf-*.mts",
+    "vite.config.ts"
+  ]
 }

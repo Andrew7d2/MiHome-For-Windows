@@ -1,10 +1,10 @@
 import { meterReading, type MeterReading } from './meter';
 export { meterReading } from './meter';
-export type { MeterReading } from './meter';
 import { collectSamples, summarizeEnergy } from './analytics';
 import { ENERGY_MODELS } from './energy-sources';
 import { priceEnergy, type ElectricityTariff, type PricedEnergyPoint } from './tariff';
 import type { DailyEnergyPoint, Device, HistoryPoint } from './types';
+import { DAILY_ENERGY_RETENTION_MS } from './history-data';
 
 export const ENERGY_DAY_MS = 86_400_000;
 export const dayStart = (at: number): number => {
@@ -25,7 +25,7 @@ export function mergeDailyEnergy(points: DailyEnergyPoint[], now: number): Daily
       !finite(point.kwh) ||
       point.kwh < 0 ||
       point.kwh > Number.MAX_SAFE_INTEGER ||
-      point.at < now - 401 * ENERGY_DAY_MS ||
+      point.at < now - DAILY_ENERGY_RETENTION_MS ||
       point.at > now ||
       typeof point.did !== 'string' ||
       !point.did ||

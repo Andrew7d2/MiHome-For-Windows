@@ -97,12 +97,13 @@ async function fixture(store = new MemoryStore()) {
   await service.init(auth);
   assert.equal(service.snapshot.homeId, '1');
   assert.equal(service.snapshot.devices.length, 2);
-  const key = `daily-energy-${store.scope(auth.userId, '1')}.json`;
-  return { service, client, store, key };
+  const scope = store.scope(auth.userId, '1');
+  const key = 'daily-energy-' + scope + '.json';
+  return { service, client, store, scope, key };
 }
 
 test('Daily energy retains unavailable meters across partial failures and restart while accepting corrected zero', async () => {
-  const { service, client, store, key } = await fixture();
+  const { service, client, store, scope } = await fixture();
   const at = dayStart(Date.now());
   client.readEnergy = async (device) => [{ at, kwh: device.did === 'a' ? 3 : 2 }];
   assert.equal((await service.energyHistory(40)).length, 2);
@@ -118,11 +119,11 @@ test('Daily energy retains unavailable meters across partial failures and restar
     throw new Error('offline');
   };
   assert.deepEqual(await restarted.service.energyHistory(40), partial);
-  assert.deepEqual(store.data.get(key), partial);
+  assert.deepEqual(await store.history.readDaily(scope), partial);
 });
 
 test('Older delayed responses cannot replace newer corrections but can add a missing historical day', async () => {
-  const { service, client, store, key } = await fixture();
+  const { service, client, store, scope } = await fixture();
   const at = dayStart(Date.now());
   const started = deferred<void>();
   const release = deferred<void>();
@@ -149,18 +150,18 @@ test('Older delayed responses cannot replace newer corrections but can add a mis
   assert.equal(result.find((point) => point.did === 'a' && point.at === at)?.kwh, 4);
   assert.equal(result.find((point) => point.did === 'b')?.kwh, 2);
   assert.equal(result.find((point) => point.at === at - 86400000)?.kwh, 1);
-  assert.deepEqual(store.data.get(key), result);
+  assert.deepEqual(await store.history.readDaily(scope), result);
 });
 
 test('An empty catalogue during household loading cannot erase its persisted meter readings', async () => {
-  const { service, client, store, key } = await fixture();
+  const { service, client, store, scope } = await fixture();
   const at = dayStart(Date.now());
   client.readEnergy = async (device) => [{ at, kwh: device.did === 'a' ? 3 : 2 }];
   const confirmed = await service.energyHistory(40);
   const catalogue = service.snapshot.devices;
   service.snapshot.devices = [];
   assert.deepEqual(await service.energyHistory(40), []);
-  assert.deepEqual(store.data.get(key), confirmed);
+  assert.deepEqual(await store.history.readDaily(scope), confirmed);
   service.snapshot.devices = catalogue;
   client.readEnergy = async () => {
     throw new Error('offline');
@@ -169,7 +170,7 @@ test('An empty catalogue during household loading cannot erase its persisted met
 });
 
 test('A delayed request retains observations committed after that request began', async () => {
-  const { service, client, store, key } = await fixture();
+  const { service, client, store, scope } = await fixture();
   const started = deferred<void>();
   const release = deferred<void>();
   let latestAt = 0;
@@ -192,7 +193,7 @@ test('A delayed request retains observations committed after that request began'
   release.resolve();
   const result = await older;
   assert.equal(result.find((point) => point.at === latestAt)?.kwh, 4);
-  assert.deepEqual(store.data.get(key), result);
+  assert.deepEqual(await store.history.readDaily(scope), result);
 });
 
 test('Logout while the persistence read is pending discards results and does not write into the old scope', async () => {
@@ -213,10 +214,10 @@ test('Logout while the persistence read is pending discards results and does not
 });
 
 test('Persisted readings from a different household never appear in an energy response', async () => {
-  const { service, store, key } = await fixture();
+  const { service, store, scope, key } = await fixture();
   const at = dayStart(Date.now());
   const foreign: DailyEnergyPoint = { at, did: 'foreign-meter', kwh: 99, source: 'cloud' };
   store.data.set(key, [foreign]);
   assert.deepEqual(await service.energyHistory(40), []);
-  assert.deepEqual(store.data.get(key), [foreign]);
+  assert.deepEqual(await store.history.readDaily(scope), [foreign]);
 });

@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef AppVersion
-  #define AppVersion "2.3.0.0"
+  #define AppVersion "2.3.1.0"
 #endif
 #ifndef RepoRoot
   #define RepoRoot ".."
@@ -16,6 +16,12 @@
 #endif
 #ifndef OutputDirectory
   #define OutputDirectory "release"
+#endif
+#ifndef BuildDirectory
+  #define BuildDirectory "release"
+#endif
+#ifndef BuildIcon
+  #define BuildIcon "dist-electron\app-icon-" + AppVersion + ".ico"
 #endif
 #define AppExe "MiHome-Windows.exe"
 #ifndef ShortcutPrograms
@@ -46,7 +52,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#OutputDirectory}
 OutputBaseFilename={#OutputName}
-SetupIconFile=dist-electron\app-icon-{#AppVersion}.ico
+SetupIconFile={#BuildIcon}
 UninstallDisplayIcon={app}\resources\app-icon-{#AppVersion}.ico
 Compression=lzma2
 SolidCompression=yes
@@ -64,7 +70,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "release\win-unpacked\*"; DestDir: "{app}"; Excludes: "\settings-backups\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDirectory}\win-unpacked\*"; DestDir: "{app}"; Excludes: "\settings-backups\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "INSTALLER.md"; DestDir: "{app}"; Flags: ignoreversion
 

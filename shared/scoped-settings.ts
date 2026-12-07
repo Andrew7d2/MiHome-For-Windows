@@ -1,10 +1,7 @@
 import type { Settings } from './types';
 import { defaultSettings } from './demo';
 
-export type HomePreferences = Pick<
-  Settings,
-  'electricityPrice' | 'electricityTariff' | 'favoriteIds'
->;
+type HomePreferences = Pick<Settings, 'electricityPrice' | 'electricityTariff' | 'favoriteIds'>;
 export interface ScopedPreferences {
   accounts: Record<string, { defaultHomeId: string; initial?: HomePreferences }>;
   homes: Record<string, HomePreferences>;

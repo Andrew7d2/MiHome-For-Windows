@@ -165,13 +165,14 @@ export function SpeakerRecord({ cover, playing }: { cover?: string; playing: boo
 
 export function SpeakerTrackText({ device }: { device: Device }) {
   const playing = speakerPlaying(device) === true;
+  const hasLyrics = !!device.nowPlaying?.lyrics?.length && !device.nowPlaying.stale;
   const [clock, setClock] = useState(Date.now());
   useEffect(() => {
     setClock(Date.now());
-    if (!playing || !device.nowPlaying?.lyrics?.length || device.nowPlaying.stale) return;
+    if (!playing || !hasLyrics) return;
     const timer = setInterval(() => setClock(Date.now()), 500);
     return () => clearInterval(timer);
-  }, [playing, device.nowPlaying?.updatedAt]);
+  }, [playing, hasLyrics, device.nowPlaying?.updatedAt]);
   const lyric = currentLyric(device.nowPlaying, playing, clock);
   return (
     <div className="speaker-track-text">

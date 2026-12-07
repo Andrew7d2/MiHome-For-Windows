@@ -2,7 +2,7 @@ import { reorderSubset } from './dashboard';
 import { ordered } from './device-ui';
 import type { Device, Scene } from './types';
 
-export type TrayShortcut =
+type TrayShortcut =
   { key: string; kind: 'device'; device: Device } | { key: string; kind: 'scene'; scene: Scene };
 
 export const trayShortcutsOrderId = (homeId: string): string =>

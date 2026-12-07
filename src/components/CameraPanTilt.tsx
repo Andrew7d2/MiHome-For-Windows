@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CameraDirection } from '../../shared/types';
 import { bridge } from '../bridge';
 
@@ -19,12 +19,13 @@ export function CameraPanTilt({
   const homeRequest = useRef(0);
   const homeBusy = useRef(false);
   const [returningHome, setReturningHome] = useState(false);
-  const stop = () => {
+  const stop = useCallback(() => {
     held.current++;
     clearTimeout(timer.current);
     void bridge.moveCamera(sessionId, 'stop').catch(() => {});
-  };
+  }, [sessionId]);
   useEffect(() => {
+    const requests = homeRequest;
     homeBusy.current = false;
     setReturningHome(false);
     const hidden = () => {
@@ -33,16 +34,16 @@ export function CameraPanTilt({
     window.addEventListener('blur', stop);
     document.addEventListener('visibilitychange', hidden);
     return () => {
-      homeRequest.current++;
+      requests.current++;
       homeBusy.current = false;
       stop();
       window.removeEventListener('blur', stop);
       document.removeEventListener('visibilitychange', hidden);
     };
-  }, [sessionId]);
+  }, [stop]);
   useEffect(() => {
     if (disabled) stop();
-  }, [disabled]);
+  }, [disabled, stop]);
   const begin = (direction: CameraDirection) => {
     if (disabled || homeBusy.current) return;
     clearTimeout(timer.current);

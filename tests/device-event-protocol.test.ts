@@ -21,14 +21,14 @@ function fixture(handler: (payload: Record<string, unknown>) => unknown | Promis
   const calls: Record<string, unknown>[] = [];
   const client = new MijiaClient({
     now: () => now,
-    fetch: (async (url, init) => {
+    fetch: async (url, init) => {
       assert.equal(String(url), 'https://api.mijia.tech/app/user/get_user_device_data');
       const form = new URLSearchParams(String(init?.body));
       const key = Buffer.from(signedNonce(auth.ssecurity, form.get('_nonce')!), 'base64');
       const payload = JSON.parse(rc4(key, Buffer.from(form.get('data')!, 'base64')).toString());
       calls.push(payload);
       return new Response(JSON.stringify({ code: 0, result: await handler(payload) }));
-    }) as typeof fetch,
+    },
   });
   client.setSession(auth);
   return { client, calls };

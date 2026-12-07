@@ -6,7 +6,7 @@ export interface DesktopRectangle {
   width: number;
   height: number;
 }
-export interface DesktopPoint {
+interface DesktopPoint {
   x: number;
   y: number;
 }
@@ -14,7 +14,7 @@ export interface TrayDisplay {
   bounds: DesktopRectangle;
   workArea: DesktopRectangle;
 }
-export interface TrayLayoutOptions {
+interface TrayLayoutOptions {
   displays: TrayDisplay[];
   trayBounds?: DesktopRectangle;
   cursor?: DesktopPoint;

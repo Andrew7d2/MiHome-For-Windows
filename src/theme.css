@@ -731,9 +731,7 @@
   border-color: #181818;
 }
 html[data-theme='dark']:has(.tray-mode),
-[data-theme='dark'] body:has(.tray-mode) {
-  background: transparent;
-}
+[data-theme='dark'] body:has(.tray-mode),
 [data-theme='dark'] .speaker-compact-row .speaker-now-playing {
   background: transparent;
 }

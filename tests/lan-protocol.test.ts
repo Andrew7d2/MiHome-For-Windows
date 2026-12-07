@@ -440,7 +440,7 @@ async function clientFixture(t: TestContext, lan: MiotLan, options: { homeOwner?
   const calls: string[] = [];
   const client = new MijiaClient({
     lan,
-    fetch: (async (url) => {
+    fetch: async (url) => {
       const path = new URL(String(url)).pathname;
       calls.push(path);
       const result = path.endsWith('/gethome_merged')
@@ -451,7 +451,7 @@ async function clientFixture(t: TestContext, lan: MiotLan, options: { homeOwner?
             ? [{ ...query, code: 0, value: false }]
             : [{ ...query, code: 0 }];
       return new Response(JSON.stringify({ code: 0, result }));
-    }) as typeof fetch,
+    },
   });
   t.after(() => client.close());
   client.setSession(auth);

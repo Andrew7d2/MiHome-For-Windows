@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { demoSnapshot } from '/shared/demo.ts';
 import { bridge } from '/src/bridge.ts';
 import App from '/src/App.tsx';
+import { PageContent } from '/src/pages/PageContent.tsx';
 const snapshot = demoSnapshot();
 snapshot.devices = snapshot.devices.slice(0, 2);
 snapshot.devices[0].roomName = '';
@@ -18,7 +19,7 @@ Object.assign(bridge, {
   bootstrap: async () => structuredClone(snapshot),
   getDevice: async did => structuredClone(snapshot.devices.find(device => device.did === did)),
 });
-createRoot(document.getElementById('root')).render(React.createElement(App));
+createRoot(document.getElementById('root')).render(React.createElement(App,{ MainPages: PageContent }));
 </script></body></html>`;
 const server = await createServer({
   server: { port: 0, host: '127.0.0.1' },

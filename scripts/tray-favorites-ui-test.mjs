@@ -163,8 +163,7 @@ export async function testTrayFavoritesUi(application, rendererUrl, initial, scr
       },
       { ...initial, trayFavoritesStorageKey: 'tray-favorites-' + Date.now() },
     );
-    const url = new URL(rendererUrl);
-    url.searchParams.set('tray', '1');
+    const url = new URL('tray.html', rendererUrl);
     await page.goto(url.href);
     const panel = page.locator('.tray-shortcuts');
     const waitKeys = async (expected) => {

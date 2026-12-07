@@ -36,8 +36,8 @@ function entry(entryModel = model, specType = type, version = 1, status = 'relea
 function fetcher(
   handler: (url: URL, init: RequestInit) => Response | Promise<Response>,
 ): typeof fetch {
-  return (async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
-    handler(new URL(String(url)), init ?? {})) as typeof fetch;
+  return async (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
+    handler(new URL(String(url)), init ?? {});
 }
 function expectKind(kind: ProtocolError['kind'], code?: number) {
   return (error: unknown) => {

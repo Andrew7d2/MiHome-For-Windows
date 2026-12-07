@@ -42,7 +42,7 @@ try {
       .sort(),
     ['artist', 'stale', 'title', 'updatedAt'],
   );
-  const tray = application.windows().find((window) => window.url().includes('tray=1'));
+  const tray = application.windows().find((window) => window.url().endsWith('/tray.html'));
   assert.ok(tray);
   await tray.waitForSelector('.speaker-now-playing strong');
   await tray.waitForFunction(

@@ -1,9 +1,4 @@
-import {
-  dedicatedTemperatureSensors,
-  isAirMonitor,
-  environmentReadings,
-  type EnvironmentKey,
-} from './environment';
+import { dedicatedTemperatureSensors, isAirMonitor, environmentReadings } from './environment';
 import type { Device, Snapshot } from './types';
 import { orderScope, switchValues } from './device-ui';
 import { washerRuntime } from './washer-state';
@@ -69,5 +64,3 @@ export function reorderSubset(all: string[], subset: string[]): string[] {
   let index = 0;
   return all.map((id) => (wanted.has(id) ? subset[index++] : id));
 }
-
-export type HeaderMetric = Extract<EnvironmentKey, 'temperature' | 'humidity'>;

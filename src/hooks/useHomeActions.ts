@@ -1,5 +1,5 @@
 import { errorMessage } from '../../shared/errors';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
 import type {
   ActionView,
   Device,
@@ -105,13 +105,16 @@ export function useHomeActions({
     setSelectedRoom(null);
   }, [snapshot?.mode, snapshot?.account?.id, snapshot?.homeId]);
 
+  const loadPendingDevice = useEffectEvent((device: Device) => {
+    void loadDevice(device);
+  });
   useEffect(() => {
     const pending = pendingSecurityCamera.current;
     if (!pending || pending.homeId !== snapshot?.homeId) return;
     const device = snapshot?.devices.find((device) => device.did === pending.did);
     if (!device) return;
     pendingSecurityCamera.current = null;
-    void loadDevice(device);
+    loadPendingDevice(device);
   }, [snapshot?.mode, snapshot?.homeId, snapshot?.devices]);
 
   const enterDemo = () => {

@@ -55,7 +55,8 @@ const CameraPreview = forwardRef<
     online: device.online,
   };
   const sleeping = lensSleeping(device, lens);
-  const release = async () => {
+  const did = device.did;
+  const release = useCallback(async () => {
     const previous = session.current;
     session.current = null;
     video.current?.pause();
@@ -63,28 +64,32 @@ const CameraPreview = forwardRef<
     video.current?.load();
     try {
       if (previous) await bridge.stopCamera(previous.id);
-      else await bridge.cancelCamera(device.did, lens);
+      else await bridge.cancelCamera(did, lens);
     } catch {}
-  };
-  const stop = () => {
+  }, [did, lens]);
+  const stop = useCallback(() => {
     generation.current++;
     void release();
     setUrl('');
     setPhase('idle');
     setResolution('');
     setMessage('');
-  };
-  const fail = (cause?: unknown) => {
-    generation.current++;
-    void release();
-    setUrl('');
-    setPhase('error');
-    setMessage(cameraErrorMessage(cause));
-  };
+  }, [release]);
+  const fail = useCallback(
+    (cause?: unknown) => {
+      generation.current++;
+      void release();
+      setUrl('');
+      setPhase('error');
+      setMessage(cameraErrorMessage(cause));
+    },
+    [release],
+  );
   useEffect(() => {
     onState(lens, { phase, session: session.current });
   }, [phase, url, lens, onState]);
   useEffect(() => {
+    const requests = generation;
     mounted.current = true;
     stop();
     const hidden = () => {
@@ -93,19 +98,19 @@ const CameraPreview = forwardRef<
     document.addEventListener('visibilitychange', hidden);
     return () => {
       mounted.current = false;
-      generation.current++;
+      requests.current++;
       document.removeEventListener('visibilitychange', hidden);
       void release();
     };
-  }, [device.did, device.homeId, device.online, lens]);
+  }, [device.homeId, device.online, release, stop]);
   useEffect(() => {
     if (sleeping) stop();
-  }, [sleeping]);
+  }, [sleeping, stop]);
   useEffect(() => {
     if (phase !== 'connecting') return;
     const timer = window.setTimeout(() => fail(new Error('连接超时，请检查网络后重试。')), 60_000);
     return () => window.clearTimeout(timer);
-  }, [phase, attempt]);
+  }, [phase, attempt, fail]);
   const start = async (nextQuality: CameraQuality) => {
     if (disabled || !device.online || sleeping || document.visibilityState === 'hidden') return;
     const request = ++generation.current;

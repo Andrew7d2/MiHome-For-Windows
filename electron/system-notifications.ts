@@ -12,7 +12,7 @@ export class SystemNotificationEvents {
   private scope = '';
   private maintenance = new Map<string, number>();
   private syncedAt: number | null = null;
-  private devices = new Map<string, Device>();
+  private devices = new Map<string, Device | null>();
   private offline = new Map<string, number>();
   private seenNotices = new Set<string>();
   private seenMessages = new Set<string>();
@@ -55,13 +55,13 @@ export class SystemNotificationEvents {
     for (const device of snapshot.devices) {
       if (device.homeId && device.homeId !== snapshot.homeId) continue;
       const previous = this.devices.get(device.did);
-      if (!previous || first) this.offline.set(device.did, device.online ? 0 : 2);
-      if (!first && previous && device.kind !== 'camera') {
+      if (previous === undefined || first) this.offline.set(device.did, device.online ? 0 : 2);
+      if (!first && previous !== undefined && device.kind !== 'camera') {
         const misses = device.online ? 0 : (this.offline.get(device.did) ?? 0) + 1;
         this.offline.set(device.did, misses);
         if (!device.online && misses === 2)
           events.push({ title: '设备已离线', body: `${device.name}已连续两次同步确认离线。` });
-        if (device.kind === 'washer' && device.online) {
+        if (previous && device.kind === 'washer' && device.online) {
           const before = washerRuntime(previous, previousSync ?? now);
           const current = washerRuntime(device, now);
           if (
@@ -104,7 +104,7 @@ export class SystemNotificationEvents {
           }
         }
       }
-      this.devices.set(device.did, structuredClone(device));
+      this.devices.set(device.did, device.kind === 'washer' ? structuredClone(device) : null);
     }
     const ids = new Set(snapshot.devices.map((device) => device.did));
     for (const id of this.devices.keys())

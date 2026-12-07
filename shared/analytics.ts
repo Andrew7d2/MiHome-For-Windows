@@ -1,5 +1,5 @@
 import { meterReading, cumulativeEnergy } from './meter';
-import { isHistoryPoint } from './history-data';
+import { isHistoryPoint, sampleRetentionMs } from './history-data';
 import type { Device, DeviceKind, HistoryPoint } from './types';
 import { environmentMetric, environmentValue } from './environment';
 
@@ -157,8 +157,7 @@ export function retention(history: HistoryPoint[], now: number): HistoryPoint[] 
       !['local', 'cloud'].includes(point.source)
     )
       continue;
-    const keep = point.key.startsWith('energy-') ? 400 : 35;
-    if (point.at < now - keep * DAY) continue;
+    if (point.at < now - sampleRetentionMs(point.key)) continue;
     const id = `${point.did}\0${point.key}\0${point.at}`;
     const old = records.get(id);
     // 同时间冲突读数不参与计算。
@@ -169,7 +168,7 @@ export function retention(history: HistoryPoint[], now: number): HistoryPoint[] 
   return [...records.values()].filter((p) => finite(p.value)).sort((a, b) => a.at - b.at);
 }
 
-export interface EnergyDeviceSummary {
+interface EnergyDeviceSummary {
   did: string;
   name: string;
   roomName: string;
@@ -180,7 +179,7 @@ export interface EnergyDeviceSummary {
   partial: boolean;
   reason?: string;
 }
-export interface EnergySummary {
+interface EnergySummary {
   from: number;
   to: number;
   kwh: number | null;

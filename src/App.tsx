@@ -8,7 +8,16 @@ import { useTheme } from './hooks/useTheme';
 import { SpeakerMusicDrawer } from './components/SpeakerMusicDrawer';
 import { BrandIcon } from './components/BrandIcon';
 import { AlertCircle, ArrowUpRight, Check, FlaskConical, QrCode, WifiOff, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import type { Device } from '../shared/types';
 import { bridge } from './bridge';
 import { APP_NAME } from '../shared/version';
@@ -16,7 +25,7 @@ import { Header, Sidebar } from './components/AppShell';
 import { DetailDrawer } from './components/DetailDrawer';
 import { DeviceCard } from './components/DeviceCards';
 import { ConfirmationDialog, LoginDialog } from './components/Dialogs';
-import { TrayContent } from './components/TrayContent';
+import type { TrayContent } from './components/TrayContent';
 import { FloatingSpeaker } from './components/FloatingSpeaker';
 import { Empty } from './components/ui';
 import { useHomeActions } from './hooks/useHomeActions';
@@ -27,15 +36,23 @@ import { headerReading, reorderSubset } from '../shared/dashboard';
 import { useHistory, useSession } from './hooks/useHomeData';
 import { powerProperty, quickPowerValue, timeString } from './lib/device';
 import { type Page } from './lib/navigation';
-import { PageContent } from './pages/PageContent';
+import type { PageContent } from './pages/PageContent';
 import { ordered, orderScope } from '../shared/device-ui';
 import { trayFavoritesOrderId, trayFavoriteDeviceOrder } from '../shared/tray-favorites';
 import { trayShortcutsOrderId } from '../shared/tray-shortcuts';
 import { selectTraySpeaker } from '../shared/tray-speaker';
 
-const trayMode = new URLSearchParams(location.search).get('tray') === '1';
+type Drawer =
+  | { kind: 'messages' | 'weather' }
+  | { kind: 'music'; did: string }
+  | { kind: 'running'; group: string };
 
-export default function App() {
+type WindowPages =
+  | { trayMode?: false; MainPages: typeof PageContent }
+  | { trayMode: true; TrayPanel: typeof TrayContent };
+
+export default function App(pages: WindowPages) {
+  const trayMode = pages.trayMode === true;
   const session = useSession();
   const {
     selectedRoom,
@@ -92,8 +109,14 @@ export default function App() {
   }, [page]);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [settingsRevision, setSettingsRevision] = useState(0);
-  const [messagesOpen, setMessagesOpen] = useState(false);
-  const [weatherOpen, setWeatherOpen] = useState(false);
+  const [drawer, setDrawer] = useState<Drawer | null>(null);
+  const messagesOpen = drawer?.kind === 'messages';
+  const weatherOpen = drawer?.kind === 'weather';
+  const runningGroup = drawer?.kind === 'running' ? drawer.group : '';
+  const musicDid = drawer?.kind === 'music' ? drawer.did : null;
+  const closeDrawer = useCallback((...kinds: Drawer['kind'][]) => {
+    setDrawer((current) => (current && kinds.includes(current.kind) ? null : current));
+  }, []);
   const weatherState = useWeather(snapshot?.settings.weatherLocation);
   useTheme(snapshot?.settings.theme ?? 'system');
   const leaveSettings = (action: () => void) => {
@@ -117,31 +140,29 @@ export default function App() {
       return;
     }
     if (next === page) {
-      setMessagesOpen(false);
-      setWeatherOpen(false);
+      closeDrawer('messages', 'weather');
       return;
     }
     leaveSettings(() => {
-      setMessagesOpen(false);
-      setWeatherOpen(false);
+      closeDrawer('messages', 'weather');
       setRawPage(next);
     });
   };
   const openWeather = () => {
     closeDetails();
-    setRunningGroup('');
-    setMusicDid(null);
-    setMessagesOpen(false);
-    setWeatherOpen(true);
+    setDrawer({ kind: 'weather' });
   };
   const openMessages = () => {
-    setWeatherOpen(false);
     closeDetails();
-    setRunningGroup('');
-    setMusicDid(null);
-    setMessagesOpen(true);
+    setDrawer({ kind: 'messages' });
   };
-  useEffect(() => bridge.onOpenMessages?.(openMessages), []);
+  const openMessagesFromWindow = useEffectEvent(openMessages);
+  const closeFromWindow = useEffectEvent(() => {
+    closeDetails();
+    setDrawer(null);
+  });
+  useEffect(() => bridge.onOpenMessages?.(() => openMessagesFromWindow()), []);
+  useEffect(() => bridge.onWindowHidden?.(() => closeFromWindow()), []);
 
   const { history, historyBusy, historyDays, setHistoryDays } = useHistory(
     snapshot,
@@ -152,39 +173,21 @@ export default function App() {
   const { dailyEnergy, energyBusy, energyError } = useDailyEnergy(snapshot, page);
   const cloudMessages = useHomeMessages(snapshot);
   const messageReads = useMessageReads(snapshot, cloudMessages.messages);
-  const [runningGroup, setRunningGroup] = useState('');
-  const [musicDid, setMusicDid] = useState<string | null>(null);
-  useEffect(
-    () =>
-      bridge.onWindowHidden?.(() => {
-        closeDetails();
-        setRunningGroup('');
-        setMusicDid(null);
-        setMessagesOpen(false);
-        setWeatherOpen(false);
-      }),
-    [],
-  );
   const musicDevice = snapshot?.devices.find((device) => device.did === musicDid);
-  const trayMusicTarget = snapshot?.settings.traySpeakerTargets?.[orderScope(snapshot)] ?? '';
+  const musicAvailable = !!musicDevice?.online;
+  const trayMusicTarget = snapshot
+    ? (snapshot.settings.traySpeakerTargets?.[orderScope(snapshot)] ?? '')
+    : '';
   useEffect(() => {
-    if (trayMode) setMusicDid(null);
-  }, [trayMusicTarget]);
+    if (trayMode) closeDrawer('music');
+  }, [trayMode, trayMusicTarget, closeDrawer]);
   useEffect(() => {
-    if (trayMode && musicDid && (!musicDevice || !musicDevice.online)) setMusicDid(null);
-  }, [musicDid, musicDevice?.did, musicDevice?.online]);
+    if (trayMode && musicDid && !musicAvailable) closeDrawer('music');
+  }, [trayMode, musicDid, musicAvailable, closeDrawer]);
+  useEffect(() => setDrawer(null), [snapshot?.homeId, snapshot?.mode, snapshot?.account?.id]);
   useEffect(() => {
-    setMusicDid(null);
-    setMessagesOpen(false);
-    setWeatherOpen(false);
-  }, [snapshot?.homeId, snapshot?.mode, snapshot?.account?.id]);
-  useEffect(() => {
-    if (selectedDevice || selectedRoom || runningGroup) {
-      setMusicDid(null);
-      setMessagesOpen(false);
-      setWeatherOpen(false);
-    }
-  }, [selectedDevice, selectedRoom, runningGroup]);
+    if (selectedDevice || selectedRoom) closeDrawer('music', 'messages', 'weather');
+  }, [selectedDevice, selectedRoom, closeDrawer]);
 
   const shell = useRef<HTMLDivElement>(null);
   const drawerOpen = !!(
@@ -197,7 +200,7 @@ export default function App() {
   );
   useEffect(() => {
     if (trayMode) void bridge.setTrayExpanded?.(drawerOpen).catch(() => {});
-  }, [drawerOpen]);
+  }, [drawerOpen, trayMode]);
   useLayoutEffect(() => {
     const element = shell.current;
     const header = element?.querySelector<HTMLElement>('.topbar');
@@ -224,10 +227,7 @@ export default function App() {
       window.removeEventListener('resize', update);
     };
   }, [drawerOpen, snapshot?.mode]);
-  useEffect(
-    () => setRunningGroup(''),
-    [page, snapshot?.mode, snapshot?.account?.id, snapshot?.homeId],
-  );
+  useEffect(() => closeDrawer('running'), [page, closeDrawer]);
   const [query, setQuery] = useState('');
   const [roomFilter, setRoomFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
@@ -235,16 +235,12 @@ export default function App() {
   useEffect(() => setRoomFilter('all'), [snapshot?.mode, snapshot?.homeId]);
 
   const home = snapshot?.homes.find((h) => h.id === snapshot.homeId);
+  const scope = snapshot ? orderScope(snapshot) : '';
+  const sourceDevices = snapshot?.devices;
+  const deviceOrder = snapshot?.settings.deviceOrders[scope];
   const devices = useMemo(
-    () =>
-      snapshot
-        ? ordered(
-            snapshot.devices,
-            snapshot.settings.deviceOrders[orderScope(snapshot)] ?? [],
-            (d) => d.did,
-          )
-        : [],
-    [snapshot],
+    () => (sourceDevices ? ordered(sourceDevices, deviceOrder ?? [], (device) => device.did) : []),
+    [sourceDevices, deviceOrder],
   );
   const unsortedRooms = Array.from(
     new Set([
@@ -263,22 +259,25 @@ export default function App() {
   );
   const roomDevices = (name: string) =>
     devices.filter((d) => (d.roomName || '未分配房间') === name);
-  const filteredDevices = useMemo(
-    () =>
-      devices.filter(
-        (d) =>
-          (roomFilter === 'all' || (d.roomName || '未分配房间') === roomFilter) &&
-          (kindFilter === 'all' || d.kind === kindFilter) &&
-          `${d.name} ${d.model} ${d.roomName}`.toLowerCase().includes(query.toLowerCase()),
-      ),
-    [devices, roomFilter, kindFilter, query],
+  const filteredDevices = useMemo(() => {
+    const search = query.toLowerCase();
+    return devices.filter(
+      (d) =>
+        (roomFilter === 'all' || (d.roomName || '未分配房间') === roomFilter) &&
+        (kindFilter === 'all' || d.kind === kindFilter) &&
+        `${d.name} ${d.model} ${d.roomName}`.toLowerCase().includes(search),
+    );
+  }, [devices, roomFilter, kindFilter, query]);
+  const favoriteIds = snapshot?.settings.favoriteIds;
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+  const favorites = useMemo(
+    () => devices.filter((device) => favoriteSet.has(device.did)),
+    [devices, favoriteSet],
   );
-  const favorites = devices.filter((d) => snapshot?.settings.favoriteIds.includes(d.did));
   const temperatureReading = snapshot ? headerReading(snapshot, 'temperature') : undefined;
   const humidityReading = snapshot ? headerReading(snapshot, 'humidity') : undefined;
   const temperature = temperatureReading?.value ?? null;
   const humidity = humidityReading?.value ?? null;
-  useEffect(() => setRunningGroup(''), [snapshot?.mode, snapshot?.homeId]);
   const hour = new Date(now).getHours();
   const greeting =
     hour < 6
@@ -303,21 +302,32 @@ export default function App() {
               ? '正在同步家庭'
               : '已连接米家'
         : '未连接';
+  const latestCardActions = useRef({ openDevice, favorite, requestWrite });
+  useLayoutEffect(() => {
+    latestCardActions.current = { openDevice, favorite, requestWrite };
+  }, [openDevice, favorite, requestWrite]);
+  const cardActions = useMemo(
+    () => ({
+      onOpen: (device: Device) => void latestCardActions.current.openDevice(device),
+      onFavorite: (did: string) => void latestCardActions.current.favorite(did),
+      onPower: (device: Device) => {
+        const property = powerProperty(device);
+        const value = property ? quickPowerValue(property) : undefined;
+        if (property && value !== undefined)
+          void latestCardActions.current.requestWrite(device, property, value);
+        else void latestCardActions.current.openDevice(device);
+      },
+    }),
+    [],
+  );
   const card = (d: Device, compact = false) => (
     <DeviceCard
       key={d.did}
       device={d}
-      favorite={!!snapshot?.settings.favoriteIds.includes(d.did)}
+      favorite={favoriteSet.has(d.did)}
       compact={compact}
       busy={!!busy}
-      onOpen={() => void openDevice(d)}
-      onFavorite={() => void favorite(d.did)}
-      onPower={() => {
-        const p = powerProperty(d);
-        const value = p ? quickPowerValue(p) : undefined;
-        if (p && value !== undefined) void requestWrite(d, p, value);
-        else void openDevice(d);
-      }}
+      {...cardActions}
     />
   );
   const loginCTA = (
@@ -463,8 +473,8 @@ export default function App() {
           </div>
         )}
         <main className="page-content">
-          {trayMode ? (
-            <TrayContent
+          {pages.trayMode ? (
+            <pages.TrayPanel
               key={orderScope(snapshot, trayFavoritesOrderId(snapshot.homeId))}
               connected={!!connected}
               speakerSelection={selectTraySpeaker(
@@ -476,11 +486,8 @@ export default function App() {
               onAction={requestSpeakerAction}
               onVoice={requestVoice}
               onOpenMusic={(device) => {
-                setMessagesOpen(false);
-                setWeatherOpen(false);
                 closeDetails();
-                setRunningGroup('');
-                setMusicDid(device.did);
+                setDrawer({ kind: 'music', did: device.did });
               }}
               favorites={favorites}
               columns={snapshot.settings.trayColumns ?? 2}
@@ -515,15 +522,13 @@ export default function App() {
                   snapshot.settings.trayCameraIds?.[orderScope(snapshot)]?.includes(device.did),
               )}
               onOpenCamera={(device) => {
-                setWeatherOpen(false);
-                setMessagesOpen(false);
-                setMusicDid(null);
+                closeDrawer('weather', 'messages', 'music');
                 void openDevice(device);
               }}
             />
           ) : (
             <>
-              <PageContent
+              <pages.MainPages
                 {...{
                   snapshot: { ...snapshot, notices: messageReads.notices },
                   home,
@@ -535,7 +540,7 @@ export default function App() {
                   roomDevices,
                   selectedRoom,
                   onOpenRoom: (name: string) => {
-                    setRunningGroup('');
+                    closeDrawer('running');
                     setSelectedRoom(name);
                     setSelectedDevice(null);
                   },
@@ -568,7 +573,7 @@ export default function App() {
                   onShowDevices: (group: string) => {
                     closeDetails();
                     if (['battery', 'consumables'].includes(group)) setPage('consumables');
-                    else setRunningGroup(group);
+                    else setDrawer({ kind: 'running', group });
                   },
                   history,
                   historyBusy,
@@ -614,7 +619,7 @@ export default function App() {
           error={weatherState.error}
           loading={weatherState.busy}
           onRefresh={weatherState.reload}
-          onClose={() => setWeatherOpen(false)}
+          onClose={() => closeDrawer('weather')}
           onSelect={async (location) => {
             setSnapshot(await bridge.selectWeatherCity(location));
           }}
@@ -626,14 +631,14 @@ export default function App() {
           cloudMessages={{ ...cloudMessages, messages: messageReads.messages }}
           unreadCount={messageReads.totalUnreadCount}
           onMarkAllRead={() => void perform('message-read', async () => messageReads.markAllRead())}
-          onClose={() => setMessagesOpen(false)}
+          onClose={() => closeDrawer('messages')}
         />
       )}
       {musicDevice && (
         <SpeakerMusicDrawer
           key={musicDevice.did}
           device={musicDevice}
-          onClose={() => setMusicDid(null)}
+          onClose={() => closeDrawer('music')}
         />
       )}
       <DetailDrawer
@@ -676,7 +681,7 @@ export default function App() {
           busy={!!busy}
           onWrite={requestWrite}
           devices={devices}
-          onClose={() => setRunningGroup('')}
+          onClose={() => closeDrawer('running')}
           onOpen={openDevice}
         />
       )}

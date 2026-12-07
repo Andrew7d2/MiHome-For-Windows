@@ -74,7 +74,7 @@ test('malformed history rows are quarantined, valid rows remain usable and origi
     await assert.rejects(restoreHistoryArchive(store, 'different', backup, () => {}));
     await restoreHistoryArchive(store, 'scope', backup, () => {}, now);
     await restoreHistoryArchive(store, 'scope', backup, () => {}, now);
-    assert.deepEqual(await store.read('history-scope.json', []), [point]);
+    assert.deepEqual(await store.history.readSamples('scope'), [point]);
     await assert.rejects(
       restoreHistoryArchive(store, 'scope', { ...backup, history: [null] }, () => {}),
     );

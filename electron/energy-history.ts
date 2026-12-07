@@ -69,8 +69,8 @@ export async function cloudDailyEnergy(
     if (client.accountKey() !== account) return [];
     const result = mergeDailyEnergy(points, now);
 
-    entries!.set(key, { at: now, ttl: failures ? 30_000 : 5 * 60_000, points: result });
-    while (entries!.size > 8) entries!.delete(entries!.keys().next().value!);
+    entries.set(key, { at: now, ttl: failures ? 30_000 : 5 * 60_000, points: result });
+    while (entries.size > 8) entries.delete(entries.keys().next().value!);
     return result;
   })();
   active.set(key, work);

@@ -5,7 +5,6 @@ import { bridge } from '../bridge';
 import { Empty, SectionHeading } from './ui';
 import { CameraControls } from './CameraControls';
 import { orderScope } from '../../shared/device-ui';
-import './security.css';
 
 type SecurityCamera = Device & { homeName: string };
 
@@ -90,9 +89,10 @@ export function SecurityPage({
   }, [scope]);
 
   useEffect(() => {
+    const requests = request;
     void refresh();
     return () => {
-      request.current++;
+      requests.current++;
     };
   }, [refresh]);
 

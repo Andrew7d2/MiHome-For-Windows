@@ -1,19 +1,22 @@
 import { isHistoryPoint, isDailyEnergyPoint } from '../shared/history-data';
-import { readFile, writeFile, rename, mkdir, unlink } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir, unlink, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { HistoryStorage } from './history-storage';
 export class Store {
   private updates = new Map<string, Promise<unknown>>();
+  readonly history = new HistoryStorage(this);
   constructor(readonly directory: string) {}
   async update<T>(name: string, fallback: T, transform: (value: T) => T): Promise<T> {
-    const task = (this.updates.get(name) ?? Promise.resolve())
-      .catch(() => {})
-      .then(async () => {
-        const previous = await this.read(name, fallback, { strict: true });
-        const next = transform(previous);
-        await this.save(name, next);
-        return next;
-      });
+    return this.serial(name, async () => {
+      const previous = await this.read(name, fallback, { strict: true });
+      const next = transform(previous);
+      await this.save(name, next);
+      return next;
+    });
+  }
+  async serial<T>(name: string, work: () => Promise<T>): Promise<T> {
+    const task = (this.updates.get(name) ?? Promise.resolve()).catch(() => {}).then(work);
     this.updates.set(name, task);
     try {
       return await task;
@@ -60,7 +63,7 @@ export class Store {
     await mkdir(this.directory, { recursive: true });
     const tmp = `${target}.${randomUUID()}.tmp`;
     try {
-      await writeFile(tmp, data, { mode: 0o600 });
+      await writeFile(tmp, data, { mode: 0o600, flush: true });
       await rename(tmp, target);
     } finally {
       await unlink(tmp).catch(() => {});
@@ -68,6 +71,24 @@ export class Store {
   }
   async save(name: string, data: unknown): Promise<void> {
     await this.atomic(name, JSON.stringify(data));
+  }
+  async remove(name: string): Promise<void> {
+    try {
+      await unlink(this.file(name));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  async names(prefix: string): Promise<string[]> {
+    try {
+      const entries = await readdir(this.directory, { withFileTypes: true });
+      return entries
+        .filter((entry) => entry.isFile() && entry.name.startsWith(prefix))
+        .map((entry) => entry.name);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      return [];
+    }
   }
   async bytes(name: string): Promise<Buffer | null> {
     try {

@@ -226,8 +226,7 @@ export async function testDeviceMetadataUi(application, rendererUrl, initial, sc
       '保留的休息场景',
     ]);
     await page.screenshot({ path: path.join(screenshots, '场景-刷新失败保留列表提示.png') });
-    const trayUrl = new URL(rootUrl);
-    trayUrl.searchParams.set('tray', '1');
+    const trayUrl = new URL('tray.html', rootUrl);
     await application.evaluate(({ BrowserWindow }, id) => {
       BrowserWindow.fromId(id).setContentSize(600, 780);
     }, id);

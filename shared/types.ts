@@ -103,6 +103,7 @@ export interface SavedAccount {
 }
 export type { HomeAction, HomeActionResult, HomeActionShortcut } from './home-actions';
 import type { HomeAction, HomeActionResult, HomeActionShortcut } from './home-actions';
+import type { ScopedPreferences } from './scoped-settings';
 export interface Settings {
   dailyTasksEnabled?: boolean;
   dailyTasks?: import('./daily-tasks').ScheduledTask[];
@@ -110,7 +111,7 @@ export interface Settings {
   windowsRules?: import('./automation').WindowsRule[];
   traySpeakerTargets?: Record<string, string>;
   maintenanceAlerts?: { enabled: boolean; battery: number; consumable: number };
-  scopedPreferences?: import('./scoped-settings').ScopedPreferences;
+  scopedPreferences?: ScopedPreferences;
   weatherLocation?: import('./weather').WeatherLocation;
   homeActionShortcuts?: Record<string, HomeActionShortcut | HomeActionShortcut[]>;
   electricityTariff?: import('./tariff').ElectricityTariff;
@@ -275,7 +276,9 @@ export interface Bridge {
   setTrayExpanded(expanded: boolean): Promise<void>;
   onOpenMessages?(fn: () => void): () => void;
   onWindowHidden?(fn: () => void): () => void;
-  onSnapshot(fn: (snapshot: Snapshot) => void): () => void;
+  onSnapshot?(fn: (snapshot: Snapshot) => void): () => void;
+  readSnapshot?(): Promise<import('./snapshot-sync').FullSnapshot>;
+  onSnapshotUpdate?(fn: (update: import('./snapshot-sync').SnapshotUpdate) => void): () => void;
 }
 declare global {
   interface Window {

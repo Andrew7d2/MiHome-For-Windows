@@ -10,7 +10,6 @@ import {
 import type { Device, HistoryPoint } from '../../shared/types';
 import { Empty, SectionHeading } from './ui';
 import { Select } from './Select';
-import './environment.css';
 
 const COLORS = ['#7c64ec', '#3385ed', '#09ac86', '#ed9b3e', '#d66eae', '#56a6b0'];
 
@@ -33,17 +32,17 @@ export function EnvironmentTrends({
   const tooltipId = useId();
   // 移动指针复用已计算的历史窗口。
   const minute = Math.floor(Date.now() / 60_000);
-  const now = useMemo(() => Date.now(), [devices, history, days, minute]);
-  const start = now - days * 86_400_000;
   const info = ENVIRONMENT_METRICS[metric];
-  const series = useMemo(
-    () => environmentSeries(devices, history, metric, start, now),
-    [devices, history, metric, start, now],
-  );
-  const readings = useMemo(
-    () => environmentReadings(devices, now).filter((reading) => reading.key === metric),
-    [devices, now, metric],
-  );
+  const { now, start, series, readings } = useMemo(() => {
+    const now = Math.max(Date.now(), minute * 60_000);
+    const start = now - days * 86_400_000;
+    return {
+      now,
+      start,
+      series: environmentSeries(devices, history, metric, start, now),
+      readings: environmentReadings(devices, now).filter((reading) => reading.key === metric),
+    };
+  }, [devices, history, metric, days, minute]);
   const listed = useMemo(
     () =>
       devices.filter(

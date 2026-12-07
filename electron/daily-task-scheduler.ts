@@ -19,7 +19,7 @@ export interface DailyTaskContext {
   signal: AbortSignal;
   assertDue: () => void;
 }
-export interface DailyTaskNotice {
+interface DailyTaskNotice {
   title: string;
   body: string;
   level: 'info' | 'warning';
@@ -135,7 +135,7 @@ export class DailyTaskScheduler {
       try {
         const raw = await this.options.store.read<unknown>(JOURNAL, undefined, { strict: true });
         if (raw !== undefined && !validJournal(raw)) throw new Error('journal');
-        this.journal = (raw as Journal | undefined) ?? {
+        this.journal = raw ?? {
           version: 1,
           cursor: minuteOf(this.now()),
           highWater: minuteOf(this.now()),

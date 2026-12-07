@@ -1,6 +1,301 @@
 # MiHome-Windows 验证记录
 
-Windows x64，使用隔离演示数据、协议夹具、本机服务及授权登录的真实设备。
+Windows x64。各节分别注明使用隔离演示数据、协议夹具、本机服务或真实设备的范围。
+
+## 2.3.1.0 发行图标回归
+
+图标模式选择用例覆盖独立缓存及输出、显式公开构建、缺少本地素材时选择公开图标，以及素材配置不完整时停止构建。两套 Windows 包分别检查 Electron PNG、主窗口和托盘 favicon、渲染器 Logo 的引用、安装目录 ICO，以及应用 EXE 和安装器内的 16、32、48、64、256 像素图标帧。公开包继续使用未修改的原创素材。完整审计和剩余事项见 [AUDIT.md](AUDIT.md#2310-公开发行候选)。
+
+## 2.3.1.0 收尾整改与验收
+
+### 本轮实际结果
+
+| 验证 | 结果 |
+| --- | --- |
+| `pnpm verify` | 格式、TypeScript、773 项单元与协议测试通过，零失败、零跳过。macOS/Linux 实验打包配置通过静态检查。 |
+| ESLint 与 Knip | ESLint 使用原规则及 `--max-warnings 0` 通过，0 错误、0 警告。Knip 通过。 |
+| Playwright 打包桌面 | Windows x64 演示配置通过，完成 20 轮导航、20 轮窗口开合，零渲染异常。包括托盘隐藏与重开补同步、设备单次写入、音箱状态与不重发、设置及备份恢复。 |
+| Playwright 专项夹具 | 规则编辑器、独立窗口入口与懒载入失败恢复、双镜头与异步会话清理通过。并行执行时有两个 Vite 夹具在首屏超时，按顺序重跑均通过。 |
+| 视觉回归 | 与收尾前的 2.3.1.0 打包程序对比，28 组截图在原有动态遮罩及 RGB 阈值下均无差异。 |
+| 安全及依赖 | `pnpm audit` 零公告。OSV 查询实装 go2rtc 的 33 个 Go 模块及标准库，34 个结果零命中。具体安全边界见 [审计报告](AUDIT.md)。 |
+| 生产构建及安装包 | `pnpm package` 与 `pnpm test:package` 通过。完整解包的 75 个应用文件和两份说明及许可文件逐字节匹配。安装器及应用的 Windows 文件版本为 2.3.1.0。抽取的程序完成驻留短测，并用 2.3.0.0 的隔离演示配置验证了主题、收藏及托盘列数的升级兼容性。 |
+| 驻留短测 | 最终工具完成 30 秒演示空闲短测，7 条资源样本，0 条异常。每条包含 5 个 Electron 进程及 6 个进程树成员（包括启动器），均采到进程和系统磁盘 I/O，未观察到 go2rtc 子进程。另以不存在的 EXE 路径验证异常能写入日志，并以非零状态退出。 |
+
+24 小时、72 小时、真实设备及物理网络/睡眠组合验证尚未执行。30 秒结果仅验证工具和短时采样链路。首屏准备耗时与安装包签名没有列入本轮专项验证。
+
+### 后台稳定性与回归覆盖
+
+| 审查项 | 处理与验证 |
+| --- | --- |
+| ESLint | 逐项处理前一阶段的 25 条 Hook 相关警告及 13 条多余类型断言。Hook 修改覆盖作用域切换、异步取消、监听器和定时器释放，并保持已有交互。沿用原规则和警告标准。 |
+| IPC、主窗口与托盘 | 核对主进程只注册一套 IPC，预加载取消订阅和快照重试计时器均有释放路径。打包桌面用例验证托盘隐藏时无状态投递，重新打开时通过完整快照追上主窗口，后续增量同步仍正常。 |
+| 摄像头 | 待启动会话结束后立即清除取消记录。取消后的迟到连接主动关闭，关停后拒绝新启动，临时配置纳入已有清理路径。测试覆盖重复取消、迟到连接和关停，以及既有本机 go2rtc 子进程清理用例。 |
+| 后台刷新与网络 | 进行中收到联网或唤醒信号时，保留一次后续刷新。重复信号合并，暂停或退出时丢弃。自动测试覆盖恢复、退出及原有退避逻辑。 |
+| 历史数据 | 清理有效索引所属作用域中由原子写入中断遗留的临时文件，保持已提交分片、查询及保留范围。自动测试覆盖清理、索引迁移、坏分片和写入恢复。 |
+| 设备操作、音箱与自动化 | 复核云端与 LAN 写入回执、超时后的回读与写入去重、音箱播放状态对账、后台任务串行及调度收据；依靠现有协议、服务、定时任务及打包桌面测试覆盖。 |
+
+### Windows 驻留测试
+
+在项目根目录使用已经构建的 Windows 应用运行以下任一命令。工具使用本机 PowerShell、Windows 计数器和项目已有的 Playwright，启动独立演示会话，创建主窗口与托盘后将其隐藏。
+
+```powershell
+node scripts/soak-desktop.mjs --executable=release/win-unpacked/MiHome-Windows.exe --output=work/soak --hours=24
+node scripts/soak-desktop.mjs --executable=release/win-unpacked/MiHome-Windows.exe --output=work/soak --hours=72
+node scripts/soak-desktop.mjs --executable=release/win-unpacked/MiHome-Windows.exe --output=work/soak --seconds=30 --interval=5
+```
+
+每轮生成独立的 `samples.jsonl` 与演示配置。默认每 60 秒记录 Electron 各进程的 CPU、工作集及私有内存，记录应用进程树、摄像头子进程及进程累计读写字节，并记录机器物理磁盘 `_Total` 原始累计读写字节。进程累计 I/O 也包含设备或网络 I/O。物理磁盘数据包含同机其他程序，进程若在两次采样间启动并退出可能漏记。按 PID 和创建时间比较同一进程的趋势。异常按类别计数，包含渲染错误或崩溃、应用标准错误、采样失败和异常退出。`end` 记录完成状态及异常总数，异常或中断使工具返回非零。睡眠和繁忙时可出现采样间隔缺口，使用实际时间戳判断。[Windows 进程计数器](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-process)
+
+### 待执行的实机清单
+
+用有授权的测试账号、家庭及可安全控制的设备。记录应用与 Windows 版本、设备型号、固件、时间、复现步骤及结果。保留脱敏诊断，结束后还原设备状态及测试规则。
+
+| 验证项 | 实机步骤与判定 |
+| --- | --- |
+| 云端与 LAN 控制 | 对非关键灯具执行开关或亮度调整，分别在正常网络、短时断网及恢复后检查实物和 UI。核对超时回读、失败提示和设备实际执行次数，恢复后能读到真实状态。 |
+| 增量与双窗口一致性 | 主窗口和托盘分别操作同一设备，关闭托盘期间改变设备状态，再打开托盘。通过两窗口和米家 App 核对最终值。发出请求后切换测试家庭，确认迟到的旧家庭数据不会出现在新家庭。 |
+| 摄像头与 PTZ | 对手头支持的每种摄像头协议测试取流、切换、断网重连、关闭/最小化和退出。记录 go2rtc 的 PID 和退出时间，确认停止预览后子进程退出；支持云台的型号检查松开控制后停止转动。 |
+| 小爱音箱 | 对真实型号测试播放、暂停、切歌、音量和歌词；用音箱或官方 App 核对播放状态。观察弱网或状态延迟下的反馈，核对无重复控制和歌单保留。 |
+| Windows 自动化与调度 | 对安全设备设置可观察的测试动作。分别触发进程事件、锁屏/解锁及定时规则，覆盖睡眠唤醒、短时离线、重启和同一分钟内重复信号，核对实物动作、调度收据及同次触发次数。 |
+| 环境与用电采集 | 使用真实传感器及电量设备，跨午夜记录采样、日报和查询结果。对照云端或已知读数，观察断网恢复不补造采样，校验日/月分片、家庭隔离和保留期淘汰。 |
+| 24/72 小时与物理环境 | 分别完成 24 和 72 小时的驻留测试，保留时间序列、异常计数及退出状态；另在真实设备会话中覆盖空闲、间歇控制、睡眠/唤醒、断网和多屏切换，核对资源趋势及恢复结果。 |
+
+## 2.3.1.0 工程优化与验收
+
+基线取自 2.3.0.0 的本地 Windows 安装载荷和对应源码。全部运行数据来自隔离演示、合成夹具与本机开发服务。当前工作保留开始时已有的审计、测试说明和账号库测试调整。
+
+### 实施范围
+
+| 阶段 | 发现与处理 |
+| --- | --- |
+| 审计 | 确认定期重复复制和发布完整 Snapshot、统计页首屏静态依赖、逐次整库重写和设置重复落盘。引入开发期 ESLint 和 Knip。 |
+| 状态同步 | 加入 revision 衔接与缺口恢复。保留 HomeService 及账号家庭 generation。补丁复用不变的设备、规格、设置和目录对象。后台设备读取省去仅供调用者使用的副本。 |
+| 历史与后台 | 环境及计量样本按日分片、用电日报按月分片。逐片验证后原子提交索引，迁移中断可重试。继续支持历史 v1 备份。自动目录刷新依据真实失败和离线提示有限退避，恢复后重试。 |
+| 界面与架构 | 托盘与主窗口独立入口；统计、耗材、设置、账户、安防等页面按需加载。设备卡片复用未变化的对象。IPC 方法及权限集中在同一契约，界面共享抽屉生命周期和设置草稿处理。 |
+| 样式和依赖 | 合并相邻同声明样式，统一固定的正向文字色。按用途重新命名版本样式文件，清除经引用核对的旧图表和卡片实现。没有新增运行时依赖。 |
+
+### 状态与存储基准
+
+Windows x64、同一台机器、相同假数据。状态测试在 Node 中对 10、50、100、200 台设备各执行 40 次真实 HomeService 单设备写入；按 V8 序列化测量送出状态的体积，不含 Electron 帧头。先预热再统计，另调用 20 次无实际变化的发布。
+
+| 设备数 | 2.3.0.0 累计载荷 | 2.3.1.0 累计载荷 | 写入耗时中位数（旧 → 新） |
+| --- | ---: | ---: | ---: |
+| 10 | 362,800 B | 7,776 B | 0.28 → 0.05 ms |
+| 50 | 1,604,400 B | 7,876 B | 0.86 → 0.14 ms |
+| 100 | 3,159,280 B | 7,916 B | 1.66 → 0.22 ms |
+| 200 | 6,271,440 B | 8,096 B | 2.81 → 0.43 ms |
+
+200 台设备时，40 次写入中调用 `structuredClone` 的次数从 120 降到 40，总耗时从约 116 ms 降到约 0.51 ms。20 次无变化调用的广播从 20 次降到 0 次。
+
+React 开发构建在 200 台设备页面应用同一组 20 次读数变化。Profiler 记录的中位渲染耗时从 10.6 ms 降为 1.2 ms；按 Fiber props 统计的设备卡片更新中位数从 200 降为 2。该数据用于比较渲染工作量。
+
+历史夹具含 90 天共 138,240 条真实写入磁盘的合成样本。每次读取 24 小时、计算统计并新增采样，连续执行 8 回。字节数是应用读写的 JSON 内容，未乘以文件系统写放大。
+
+| 指标 | 2.3.0.0 | 2.3.1.0 |
+| --- | ---: | ---: |
+| 读取 24 小时中位耗时 | 49.24 ms | 2.55 ms |
+| 增补样本并持久化中位耗时 | 188.64 ms | 4.15 ms |
+| 统计计算中位耗时 | 1.45 ms | 0.83 ms |
+| 8 回累计读入 | 213,533,976 B | 2,151,232 B |
+| 8 回累计写入 | 106,767,684 B | 490,516 B |
+| 8 回原子写入次数 | 8 | 16 |
+| 夹具首次打开 | 47.60 ms | 452.15 ms |
+
+首次打开的新版本耗时包含一次性分片迁移和逐片读回校验。短期采样文件写入字节数明显下降，每次事务需要提交样本分片和索引。
+
+### 静态检查与升级
+
+工程优化阶段的格式、TypeScript、771 项逻辑测试及实验平台配置检查通过。该阶段的 ESLint 无错误，有 38 条警告，主要涉及部分旧组件的 Hook 依赖与多余类型断言。Knip 通过。使用 TypeScript 解析并遍历 184 个源码模块，未发现相对静态运行时导入形成的环。依赖漏洞审计返回零条。四个新增依赖均用于开发期检查，分别为 ESLint、typescript-eslint、eslint-plugin-react-hooks 和 Knip。收尾后的复验结果见上节。
+
+旧版打包程序在隔离配置中保存深色主题、收藏和托盘列数。2.3.1.0 的打包程序直接读取同一配置并还原这三项。该测试使用解出的程序验证升级读取；历史 v1 文件的兼容性和故障恢复由独立的迁移测试验证。未在现用系统配置上执行覆盖安装。
+
+Windows 打包桌面回归完成 20 轮导航和 20 轮窗口开合，渲染错误为零。回归覆盖音箱回执与状态反馈、读写和不重发、托盘显隐、指定摄像头、备份、登录和未保存设置。定时任务与 Windows 规则编辑器回归也通过。
+
+`pnpm package` 和 `pnpm test:package` 通过。最终安装包的 77 个文件逐项匹配，包括 75 个应用文件及两份说明和许可文件。重新打包前后的 24 个编译资源字节一致。安装器及应用文件版本为 2.3.1.0，安装器未签名。源码 ZIP 的 462 个文件逐项核对，两个交付物的 SHA-256 与清单匹配。
+
+### 视觉回归
+
+对比 28 组 Windows 打包版截图，覆盖浅色 1220 像素和深色 1024 像素主窗口、600 像素托盘、全部十个主导航页、设备详情、快速命令和消息抽屉。遮罩版本号、同步时间等动态区域。在任一 RGB 通道差异超过 12 的统计口径下，28 组均无差异。页级样式以独立文件在主窗口主题覆盖之前加载，托盘未加载这些文件。独立入口与页面加载失败恢复的自动检查通过。
+
+### 打包版启动、驻留与通信
+
+使用 Windows x64 打包程序与全新隔离演示配置。启动分别测量 5 次，交错运行两个版本，报告中位数。加载耗时从进程启动到指定内容准备且经过一帧，系统文件缓存未清空。驻留和通信另做一轮对照，反复显示托盘 8 次并记录从显示调用到下一帧的中位数。窗口隐藏后预热 5 秒，每两秒采集 Electron 进程指标，共 30 秒。IPC 载荷为可见窗口发送状态的 JSON 字节数。
+
+| 指标 | 2.3.0.0 | 2.3.1.0 |
+| --- | ---: | ---: |
+| 主窗口首帧可交互中位数 | 555 ms | 568 ms |
+| 托盘首次内容准备中位数 | 548 ms | 571 ms |
+| 反复显示托盘中位数 | 4 ms | 5 ms |
+| 演示设备单次操作至下一帧中位数 | 6.3 ms | 6.1 ms |
+| 主进程 / 渲染进程空闲 CPU | 0.0235% / 0.0121% | 0.0236% / 0.0121% |
+| Electron 进程合计空闲 CPU | 0.0369% | 0.0362% |
+| 主进程 / 渲染进程工作集 | 111.7 / 214.9 MiB | 111.5 / 211.0 MiB |
+| Electron 进程合计工作集 | 511.3 MiB | 505.5 MiB |
+| 主进程事件循环延迟 p95 | 16.13 ms | 16.12 ms |
+| 12 次设备操作及窗口开合的状态投递 | 21 次全量 / 253,911 B | 12 次增量 / 2,411 B |
+| 主窗口初始 JS / CSS | 535,790 / 152,376 B | 459,289 / 157,050 B |
+| 托盘初始 JS / CSS | 535,790 / 152,376 B | 453,294 / 135,980 B |
+| ASAR / Windows x64 安装包 | 1,697,193 / 121,372,950 B | 1,736,043 / 121,387,221 B |
+
+本次短测显示驻留 CPU 接近、总工作集减少约 6 MiB。主窗口与托盘首次准备的中位数分别增加 13 ms 和 23 ms，单次启动波动较大。工作集合计可能重复计入共享页。显示帧测量和实际人机首触的时延口径不同。后台无实机网络负载。
+
+可分别使用 `pnpm perf:state`、`pnpm perf:renderer` 和 `pnpm perf:desktop <Windows 应用 EXE> 30` 重复状态、开发版渲染和打包版驻留测试。前两项可以追加旧版源码目录。截图对比入口为 `node scripts/visual-regression.mjs <旧版应用 EXE> <新版应用 EXE> <输出目录>`。
+
+### 保持的行为与验证边界
+
+保留签名认证、账号凭据加密、IPC 及摄像头授权、用户主动画面启动、LAN 写入不重发、调度收据、配置备份及历史 v1 导入格式。历史升级与恢复覆盖重复、损坏、断开作用域、异常退出前的未提交分片和局部读写失败。模拟故障与商用固件、物理断电和长时间运行的证据分别记录。
+
+本机以普通权限验证 WMI 进程启动和退出订阅，系统拒绝访问。安装版保留按需运行的会话内进程扫描，进程寿命短于扫描间隔仍可能漏检。Toolhelp 提供进程快照，不能替代进程事件。 [Microsoft 进程启动事件](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstarttrace) · [Microsoft 进程退出事件](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstoptrace) · [Microsoft Toolhelp 快照文档](https://learn.microsoft.com/en-us/windows/win32/toolhelp/taking-a-snapshot-and-viewing-processes)
+
+本轮使用模拟设备，未使用真实米家会话执行操作。长时间在线内存增长和物理磁盘 I/O、实际睡眠与断网组合、摄像头实拍取流、多屏物理 DPI 与远程 GitHub Actions 结果仍待验证。桌面短测不用于推断长期泄漏。
+
+### 文件清单
+
+<details>
+<summary>展开 2.3.1.0 的文件变更</summary>
+
+新增
+
+```text
+electron/desktop-refresh.ts
+electron/history-storage.ts
+electron/home-history.ts
+electron/ipc-handlers.ts
+electron/snapshot-publisher.ts
+electron/snapshot-windows.ts
+eslint.config.mjs
+knip.json
+scripts/lazy-page-ui-test.mjs
+scripts/perf-desktop.mjs
+scripts/perf-renderer.mts
+scripts/perf-state.ts
+scripts/upgrade-profile.mjs
+scripts/visual-regression.mjs
+shared/ipc.ts
+shared/snapshot-sync.ts
+src/components/PageLoadBoundary.tsx
+src/desktop-layout.css
+src/hooks/useSettingsDraft.ts
+src/lib/snapshot-connection.ts
+src/mount.tsx
+src/pages/ConsumablesPage.tsx
+src/pages/EnergyPage.tsx
+src/pages/EnvironmentPage.tsx
+src/tray.tsx
+tests/desktop-refresh.test.ts
+tests/history-storage.test.ts
+tests/snapshot-sync.test.ts
+tray.html
+```
+
+修改
+
+```text
+.github/workflows/verify.yml
+ARCHITECTURE.md
+AUDIT.md
+CHANGELOG.md
+CROSS-PLATFORM.md
+electron/account-vault.ts
+electron/cloud-history.ts
+electron/daily-task-scheduler.ts
+electron/device-state.ts
+electron/energy-history.ts
+electron/history-archive.ts
+electron/main.ts
+electron/preload.ts
+electron/protocol/client.ts
+electron/protocol/history.ts
+electron/protocol/lan.ts
+electron/protocol/spec.ts
+electron/protocol/transport.ts
+electron/service.ts
+electron/store.ts
+electron/system-notifications.ts
+electron/tray-layout.ts
+electron/validation.ts
+electron/washer.ts
+electron/window-permissions.ts
+FEATURES.md
+index.html
+INSTALLER.md
+installer/mihome.iss
+package.json
+pnpm-lock.yaml
+README.md
+scripts/compact-devices-ui-test.mjs
+scripts/daily-tasks-ui-test.mjs
+scripts/desktop-test.mjs
+scripts/device-metadata-ui-test.mjs
+scripts/device-room-filter-ui-test.mjs
+scripts/header-sticky-ui-test.mjs
+scripts/iteration-2161-ui-test.mjs
+scripts/live-read-smoke.mjs
+scripts/modern-ui-test.mjs
+scripts/package-source.ps1
+scripts/shell-weather-ui-test.mjs
+scripts/speaker-music-ui-test.mjs
+scripts/speaker-read-smoke.mjs
+scripts/sync-recovery-ui-test.mjs
+scripts/tray-controls-ui-test.mjs
+scripts/tray-drawer-ui-test.mjs
+scripts/tray-favorites-ui-test.mjs
+scripts/tray-speaker-ui-test.mjs
+scripts/verify-package.mjs
+shared/analytics.ts
+shared/automation.ts
+shared/dashboard.ts
+shared/device-summary.ts
+shared/energy.ts
+shared/environment.ts
+shared/history-data.ts
+shared/maintenance.ts
+shared/scoped-settings.ts
+shared/tariff.ts
+shared/tray-shortcuts.ts
+shared/types.ts
+src/App.tsx
+src/components/camera.css
+src/components/CommandPalette.tsx
+src/components/DailyTasksSettings.tsx
+src/components/DeviceCards.tsx
+src/components/DeviceControls.tsx
+src/components/EnergyDashboard.tsx
+src/components/EnvironmentOverview.tsx
+src/components/EnvironmentTrends.tsx
+src/components/Insights.tsx
+src/components/SecurityPage.tsx
+src/components/SettingsPage.tsx
+src/components/TariffSettings.tsx
+src/controls.css
+src/hooks/useHomeData.ts
+src/main.tsx
+src/pages/PageContent.tsx
+src/styles.css
+src/theme.css
+src/tray.css
+TESTING.md
+tests/energy-persistence.test.ts
+tests/service-batching.test.ts
+tests/service-stability.test.ts
+tests/service.test.ts
+tests/window-permissions.test.ts
+tests/workspace-features.test.ts
+THIRD-PARTY-NOTICES.md
+tsconfig.json
+vite.config.ts
+```
+
+移除旧路径
+
+```text
+src/iteration-2161.css
+src/pages/InsightPages.tsx
+```
+
+开始时已存在的账号库测试修改保留在 tests/account-vault.test.ts。AUDIT.md 和 TESTING.md 的原有记录也保留。
+
+</details>
 
 ## 2.3.0.0 开发与验收
 

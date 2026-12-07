@@ -83,7 +83,7 @@ export function validateElectricityTariff(raw: unknown): ElectricityTariff {
     )
       throw new Error('阶梯上限需依次递增，最后一档不限量，单价或加价在 0 到 100 元之间');
     if (!final) lastLimit = p.upTo as number;
-    return { upTo: final ? null : (p.upTo as number), price: p.price as number };
+    return { upTo: final ? null : (p.upTo as number), price: p.price };
   });
   let openingUsage: ElectricityTariff['openingUsage'];
   if (r.openingUsage !== undefined) {

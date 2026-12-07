@@ -147,8 +147,7 @@ export async function testTrayControlsUi(application, rendererUrl, initial, scre
       },
       { ...initial, trayTestStorageKey: 'tray-scenes-' + Date.now() },
     );
-    const url = new URL(rendererUrl);
-    url.searchParams.set('tray', '1');
+    const url = new URL('tray.html', rendererUrl);
     await page.goto(url.href);
     await page.locator('.floating-speaker').waitFor();
     assert.deepEqual(

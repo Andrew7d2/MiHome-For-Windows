@@ -37,11 +37,12 @@ export function AccountPage({
     }
   };
   useEffect(() => {
+    const requests = listRequest;
     mounted.current = true;
     void load();
     return () => {
       mounted.current = false;
-      listRequest.current++;
+      requests.current++;
     };
   }, [s.account?.id, s.mode]);
   const change = async (id: string, remove = false) => {

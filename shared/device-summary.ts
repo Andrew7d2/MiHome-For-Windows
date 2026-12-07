@@ -12,7 +12,7 @@ import { choiceLabel } from './property-labels';
 import type { Device, PropertyView } from './types';
 import { washerRuntime, formatWorkDuration, formatWorkFinish } from './washer-state';
 
-export interface DeviceSummaryLine {
+interface DeviceSummaryLine {
   text: string;
   stale: boolean;
 }
@@ -115,7 +115,7 @@ export function deviceSummary(device: Device, now = Date.now()): DeviceSummaryLi
     );
     const speed = speeds.find((p) => p.service === 'fan' || p.siid === 2) ?? speeds[0];
     const speedChoice = speed?.values?.find((choice) => choice.value === speed.value);
-    if (speedChoice) add(`风速 ${choiceLabel(speed!, speedChoice.description)}`, [speed!]);
+    if (speedChoice) add(`风速 ${choiceLabel(speed, speedChoice.description)}`, [speed]);
     else if (speed && numeric(speed) && (speed.value as number) >= 0) {
       if (
         ['percentage', 'percent', '%'].includes(speed.unit ?? '') &&

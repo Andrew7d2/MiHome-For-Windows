@@ -18,11 +18,6 @@ test('Windows icons use a versioned file outside the application archive and ret
   assert.equal(APP_ID, 'MiHome.Windows.Desktop');
   assert.equal(desktopIconPath(true, 'resources', 'dist'), path.join('resources', APP_ICON_FILE));
   assert.equal(desktopIconPath(false, 'resources', 'dist'), path.join('dist', APP_ICON_FILE));
-  const manifest = JSON.parse(await readFile('package.json', 'utf8'));
-  assert.deepEqual(
-    manifest.build.extraResources.filter((entry: { from: string }) => entry.from.endsWith('.ico')),
-    [{ from: `dist-electron/app-icon-${APP_VERSION}.ico`, to: `app-icon-${APP_VERSION}.ico` }],
-  );
   const ico = await readFile('assets/icon.ico');
   assert.equal(ico.readUInt16LE(0), 0);
   assert.equal(ico.readUInt16LE(2), 1);

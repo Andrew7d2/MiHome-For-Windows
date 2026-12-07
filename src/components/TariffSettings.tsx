@@ -8,7 +8,6 @@ import {
   type TariffMode,
 } from '../../shared/tariff';
 import { Select } from './Select';
-import './tariff.css';
 
 const clock = (minute: number) =>
   `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;

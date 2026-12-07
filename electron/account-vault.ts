@@ -3,7 +3,7 @@ import path from 'node:path';
 import { validateSession, type AuthSession } from './protocol';
 import type { Store } from './store';
 
-export interface SavedAccount {
+interface SavedAccount {
   id: string;
   name: string;
   lastUsed: number;
