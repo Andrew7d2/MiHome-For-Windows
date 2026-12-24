@@ -720,10 +720,10 @@ export class MijiaClient {
     }
   }
   private cloudCookie(session: AuthSession): string {
-    const parts = new Intl.DateTimeFormat('en', {
+    const parts = (this.cloudCookieFormatter ??= new Intl.DateTimeFormat('en', {
       timeZone: this.timezone,
       timeZoneName: 'longOffset',
-    }).formatToParts(this.now());
+    })).formatToParts(this.now());
     const offset = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+00:00';
     const values = {
       cUserId: session.cUserId,
@@ -742,6 +742,7 @@ export class MijiaClient {
       .map(([key, value]) => `${key}=${cookieValue(value)}`)
       .join(';');
   }
+  private cloudCookieFormatter?: Intl.DateTimeFormat;
   private async request(
     uri: string,
     payload: unknown,

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Device } from '../../shared/types';
 import { visiblePoll } from '../lib/visible-poll';
 
 export function useSpeakerSync(device: Device, disabled: boolean): string {
   const blocked = useRef(disabled);
-  blocked.current = disabled;
+  useLayoutEffect(() => {
+    blocked.current = disabled;
+  }, [disabled]);
   const [error, setError] = useState('');
   useEffect(() => {
     const bridge = window.mihome;

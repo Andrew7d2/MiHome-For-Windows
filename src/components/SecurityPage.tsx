@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Camera, Home, MapPin, Moon, RefreshCw, ShieldCheck, WifiOff } from 'lucide-react';
 import type { Device, Snapshot } from '../../shared/types';
 import { bridge } from '../bridge';
@@ -50,7 +50,9 @@ export function SecurityPage({
   ]);
   const request = useRef(0);
   const latestDevices = useRef(snapshot.devices);
-  latestDevices.current = snapshot.devices;
+  useLayoutEffect(() => {
+    latestDevices.current = snapshot.devices;
+  }, [snapshot.devices]);
   const [result, setResult] = useState<{
     scope: string;
     cameras: SecurityCamera[];

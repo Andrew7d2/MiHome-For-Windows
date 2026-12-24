@@ -18,7 +18,7 @@ Windows 安装程序由 [Inno Setup](https://jrsoftware.org/) 构建，简体中
 
 小爱音箱认证及播放器协议适配参考 [Yonsm/MiService](https://github.com/Yonsm/MiService)（MIT）与 [al-one/hass-xiaomi-miot](https://github.com/al-one/hass-xiaomi-miot)（Apache-2.0）。保留上游版权和完整许可，详见 `licenses/MiService-LICENSE.txt`、`licenses/hass-xiaomi-miot-LICENSE.txt`。核对版本、对应文件和适配修改见 `licenses/REFERENCE-SOURCES.md`；不以语言重写为由否认可能的衍生关系。
 
-摄像头视频组件基于 [AlexxIT/go2rtc v1.10.0](https://github.com/AlexxIT/go2rtc/tree/v1.10.0)，以 Go 1.27.4 构建，并仅修订 gorilla/websocket 依赖以修复 GO-2026-6278；不是上游原版二进制。源码、锁定依赖、构建参数和 SHA256 见 `vendor/go2rtc/BUILD.md`，重建使用 `scripts/fetch-camera-runtime.ps1`。go2rtc 自身 MIT 许可见 `licenses/go2rtc-LICENSE.txt`，实际链接的 33 个模块及 Go 标准库完整许可、版权和 NOTICE 见 `licenses/go2rtc-dependencies/`。Paho 选择 EDL-1.0 分发并保留原双许可和 NOTICE。摄像头连接由 TypeScript 适配和原生 Xiaomi 流处理实现，不分发小米闭源摄像头 SDK。
+摄像头视频组件基于 [AlexxIT/go2rtc v1.10.0](https://github.com/AlexxIT/go2rtc/tree/v1.10.0)，以 Go 1.27.5 构建，并锁定修补后的 gorilla/websocket、golang.org/x/net 和 golang.org/x/crypto；不是上游原版二进制。源码、锁定依赖、构建参数和 SHA256 见 `vendor/go2rtc/BUILD.md`，重建使用 `scripts/fetch-camera-runtime.ps1`。go2rtc 自身 MIT 许可见 `licenses/go2rtc-LICENSE.txt`，实际链接的 33 个模块及 Go 标准库完整许可、版权和 NOTICE 见 `licenses/go2rtc-dependencies/`。Paho 选择 EDL-1.0 分发并保留原双许可和 NOTICE。摄像头连接由 TypeScript 适配和原生 Xiaomi 流处理实现，不分发小米闭源摄像头 SDK。
 
 天气数据由 [Open-Meteo](https://open-meteo.com/) 提供，地名数据来源于 [GeoNames](https://www.geonames.org/)。天气数据按提供方的 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 归属要求标注；公共免费 API 的使用范围、请求限制与非商业条件以 [Open-Meteo 服务条款](https://open-meteo.com/en/terms) 为准。天气接口与米家账号凭据隔离，不发送小米登录信息或设备数据。
 

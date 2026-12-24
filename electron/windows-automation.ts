@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -20,7 +21,7 @@ export async function windowsProcessNames(): Promise<Set<string>> {
   });
   const rows = [...stdout.matchAll(/^"([^"]+)"\s*,\s*"(\d+)"\s*,\s*"[^"]*"\s*,\s*"(\d+)"/gm)];
   const session = rows.find((row) => Number(row[2]) === process.pid)?.[3];
-  if (session === undefined) throw new Error('无法读取当前 Windows 会话的进程列表');
+  if (session === undefined) throw new UserVisibleError('无法读取当前 Windows 会话的进程列表');
   return new Set(rows.filter((row) => row[3] === session).map((row) => row[1].toLowerCase()));
 }
 
@@ -119,9 +120,17 @@ export class WindowsAutomation {
             controller.signal.aborted ||
             this.now() < at ||
             this.now() - at > 60_000 ||
-            !this.options.rules().some((value) => JSON.stringify(value) === signature)
+            !this.options
+              .rules()
+              .some(
+                (value) =>
+                  value.id === rule.id &&
+                  value.accountId === rule.accountId &&
+                  value.homeId === rule.homeId &&
+                  JSON.stringify(value) === signature,
+              )
           )
-            throw new Error('自动化条件或作用域已变化');
+            throw new UserVisibleError('自动化条件或作用域已变化');
         };
         try {
           current();
@@ -144,7 +153,7 @@ export class WindowsAutomation {
                     !/^[a-f\d]{64}$/.test(id) || !Number.isSafeInteger(time) || time < 0,
                 )
               )
-                throw new Error('自动化执行记录无效');
+                throw new UserVisibleError('自动化执行记录无效');
               current();
               if (prior[key] !== undefined && at - prior[key] < rule.cooldown * 1000) return prior;
               claimed = true;

@@ -1,3 +1,4 @@
+import { UserVisibleError } from './errors';
 export interface WeatherLocation {
   id: string;
   name: string;
@@ -28,7 +29,8 @@ export interface WeatherReport {
   stale?: boolean;
 }
 export function validateWeatherLocation(raw: unknown): WeatherLocation {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('天气城市无效');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new UserVisibleError('天气城市无效');
   const r = raw as Record<string, unknown>;
   const string = (key: string, max: number, allowEmpty = false) => {
     const value = r[key];
@@ -38,7 +40,7 @@ export function validateWeatherLocation(raw: unknown): WeatherLocation {
       (!allowEmpty && !value.trim()) ||
       /[\x00-\x1f\x7f]/.test(value)
     )
-      throw new Error('天气城市信息无效');
+      throw new UserVisibleError('天气城市信息无效');
     return value.trim();
   };
   const id = string('id', 80),
@@ -55,11 +57,11 @@ export function validateWeatherLocation(raw: unknown): WeatherLocation {
     !Number.isFinite(r.longitude) ||
     Math.abs(r.longitude) > 180
   )
-    throw new Error('天气城市坐标无效');
+    throw new UserVisibleError('天气城市坐标无效');
   try {
     new Intl.DateTimeFormat('zh-CN', { timeZone: timezone }).format(0);
   } catch {
-    throw new Error('天气城市时区无效');
+    throw new UserVisibleError('天气城市时区无效');
   }
   return { id, name, region, country, latitude: r.latitude, longitude: r.longitude, timezone };
 }

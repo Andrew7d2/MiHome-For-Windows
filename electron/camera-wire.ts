@@ -1,10 +1,11 @@
+import { UserVisibleError } from '../shared/errors';
 import { isIP } from 'node:net';
 
 export interface CameraEndpoint {
   address: string;
   port: number;
 }
-const invalid = () => new Error('摄像头传输数据格式无效。');
+const invalid = () => new UserVisibleError('摄像头传输数据格式无效。');
 
 export function frame(type: number, body: Buffer = Buffer.alloc(0)): Buffer {
   if (body.length > 65503) throw invalid();

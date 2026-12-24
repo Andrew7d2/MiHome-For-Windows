@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { collectSamples, retention } from '../shared/analytics';
 import { demoHistory } from '../shared/demo';
 import { orderScope } from '../shared/device-ui';
@@ -41,11 +42,13 @@ export class HomeHistory {
   }
 
   private assertCurrent(generation: number) {
-    if (generation !== this.host.scopeGeneration) throw new Error('家庭已切换，请重新打开设备');
+    if (generation !== this.host.scopeGeneration)
+      throw new UserVisibleError('家庭已切换，请重新打开设备');
   }
 
   async energyHistory(days: number): Promise<DailyEnergyPoint[]> {
-    if (!Number.isInteger(days) || days < 1 || days > 400) throw new Error('用电历史范围无效');
+    if (!Number.isInteger(days) || days < 1 || days > 400)
+      throw new UserVisibleError('用电历史范围无效');
     const now = Date.now();
     const devices = structuredClone(this.host.snapshot.devices);
     if (this.host.snapshot.mode === 'demo') return localDailyEnergy(demoHistory(), devices, now);
@@ -99,7 +102,7 @@ export class HomeHistory {
   }
 
   async history(days: number): Promise<HistoryPoint[]> {
-    if (![1, 7, 30, 400].includes(days)) throw new Error('历史范围无效');
+    if (![1, 7, 30, 400].includes(days)) throw new UserVisibleError('历史范围无效');
     if (this.host.snapshot.mode === 'demo') return demoHistory();
     if (this.host.snapshot.mode !== 'live') return [];
     const generation = this.host.scopeGeneration;
@@ -189,7 +192,7 @@ export class HomeHistory {
     await this.host.store.update(`energy-budget-${this.scope()}.json`, '', (prior) => {
       this.assertCurrent(generation);
       if (typeof prior !== 'string' || (prior && !/^\d{4}-\d{2}$/.test(prior)))
-        throw new Error('预算记录无效');
+        throw new UserVisibleError('预算记录无效');
       if (prior >= month || this.host.snapshot.settings.energyBudgets?.[scope] !== budget)
         return prior;
       notify = true;

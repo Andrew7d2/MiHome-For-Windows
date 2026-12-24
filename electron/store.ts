@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { isHistoryPoint, isDailyEnergyPoint } from '../shared/history-data';
 import { readFile, writeFile, rename, mkdir, unlink, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -29,7 +30,7 @@ export class Store {
       !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i.test(name) ||
       /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)
     )
-      throw new Error('存储名称无效');
+      throw new UserVisibleError('存储名称无效');
     return path.join(this.directory, name);
   }
   async read<T>(name: string, fallback: T, options: { strict?: boolean } = {}): Promise<T> {
@@ -38,15 +39,19 @@ export class Store {
       if (options.strict && Array.isArray(fallback) && !Array.isArray(value))
         throw new Error('invalid');
       if (options.strict && Array.isArray(value)) {
-        const validate = name.startsWith('history-')
+        const validate = /^history-[a-z0-9]+\.json$/i.test(name)
           ? isHistoryPoint
-          : name.startsWith('daily-energy-')
+          : /^daily-energy-[a-z0-9]+\.json$/i.test(name)
             ? isDailyEnergyPoint
             : undefined;
         if (validate) {
           const invalid = value.filter((row) => !validate(row));
           if (invalid.length) {
-            await this.save(`quarantine-${name}`, invalid);
+            const quarantine = `quarantine-${name}`;
+            const existing = await this.bytes(quarantine);
+            if (!existing) await this.save(quarantine, invalid);
+            else if (existing.toString('utf8') !== JSON.stringify(invalid))
+              await this.save(`quarantine-${randomUUID()}-${name}`, invalid);
             return value.filter(validate) as T;
           }
         }
@@ -54,7 +59,7 @@ export class Store {
       return value;
     } catch (error) {
       if (options.strict && (error as NodeJS.ErrnoException).code !== 'ENOENT')
-        throw new Error('本地数据读取失败，原文件已保留，请检查文件权限或从备份恢复。');
+        throw new UserVisibleError('本地数据读取失败，原文件已保留，请检查文件权限或从备份恢复。');
       return fallback;
     }
   }

@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef AppVersion
-  #define AppVersion "2.3.1.0"
+  #define AppVersion "2.3.1.1"
 #endif
 #ifndef RepoRoot
   #define RepoRoot ".."
@@ -70,7 +70,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#BuildDirectory}\win-unpacked\*"; DestDir: "{app}"; Excludes: "\settings-backups\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDirectory}\win-unpacked\*"; DestDir: "{app}"; Excludes: "\settings-backups\*,\Backup\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "INSTALLER.md"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -79,13 +79,32 @@ Name: "{#ShortcutPrograms}\{#DisplayName}"; Filename: "{app}\{#AppExe}"; Working
 Name: "{#ShortcutDesktop}\{#DisplayName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\resources\app-icon-{#AppVersion}.ico"; IconIndex: 0; AppUserModelID: "MiHome.Windows.Desktop"; Tasks: desktopicon
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\resources\camera\network.ps1"""; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#DisplayName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent unchecked
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\resources\camera\network.ps1"" -Mode Remove"; Flags: runhidden waituntilterminated; RunOnceId: "CameraNetwork"
 
 [Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Started: Boolean;
+  MessageText: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  Started := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{app}\resources\camera\network.ps1') + '"',
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if Started and (ResultCode = 0) then Exit;
+  Log('Camera network authorization failed (code ' + IntToStr(ResultCode) + ').');
+  if ActiveLanguage = 'chinesesimp' then
+    MessageText := '摄像头局域网授权未完成。应用已安装，其他功能仍可使用。需要观看摄像头时，可在安防页重新授权。'
+  else
+    MessageText := 'Camera local network authorization was not completed. The app is installed. You can retry authorization on the Security page.';
+  if not WizardSilent then MsgBox(MessageText, mbInformation, MB_OK);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Command, Executable, QuotedExecutable: String;

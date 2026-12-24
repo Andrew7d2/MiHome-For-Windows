@@ -1,3 +1,4 @@
+import { UserVisibleError } from './errors';
 import type { Device, Snapshot } from './types';
 import { orderScope } from './device-ui';
 import { isSpeakerDevice } from './speaker';
@@ -10,7 +11,7 @@ const safeId = (value: unknown, empty = false): value is string =>
   !['__proto__', 'constructor', 'prototype'].includes(value);
 
 export function validateTraySpeakerTargets(raw: unknown): Record<string, string> {
-  const invalid = () => new Error('托盘音箱设置无效');
+  const invalid = () => new UserVisibleError('托盘音箱设置无效');
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid();
   const prototype = Object.getPrototypeOf(raw);
   if (prototype !== Object.prototype && prototype !== null) throw invalid();

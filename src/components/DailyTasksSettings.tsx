@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Settings, Snapshot } from '../../shared/types';
 import {
   MAX_DAILY_TASKS,
@@ -286,7 +286,9 @@ export function DailyTasksPanel({
   const [draft, setDraft] = useState<DailyTask[] | null>(null);
   const locked = useRef(false);
   const latest = useRef(snapshot);
-  latest.current = snapshot;
+  useLayoutEffect(() => {
+    latest.current = snapshot;
+  }, [snapshot]);
   const saveTasks = async () => {
     if (locked.current || busy || (!draft && snapshot.settings.dailyTasksEnabled !== false)) return;
     locked.current = true;

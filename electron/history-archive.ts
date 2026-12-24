@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { isDailyEnergyPoint, isHistoryPoint } from '../shared/history-data';
 import type { Store } from './store';
 
@@ -18,7 +19,7 @@ export async function restoreHistoryArchive(
 ) {
   const data = raw as Awaited<ReturnType<typeof historyArchive>>;
   if (!data || data.format !== 'MiHome-Windows-history-v1' || data.scope !== scope)
-    throw new Error('请选择当前账号和家庭的历史备份。');
+    throw new UserVisibleError('请选择当前账号和家庭的历史备份。');
   if (
     !Array.isArray(data.history) ||
     !Array.isArray(data.daily) ||
@@ -27,7 +28,7 @@ export async function restoreHistoryArchive(
     !data.history.every(isHistoryPoint) ||
     !data.daily.every(isDailyEnergyPoint)
   )
-    throw new Error('历史备份含有无效记录，尚未导入。');
+    throw new UserVisibleError('历史备份含有无效记录，尚未导入。');
   check();
   await store.history.appendSamples(scope, data.history, now, check);
   await store.history.mergeDaily(scope, data.daily, now, check);

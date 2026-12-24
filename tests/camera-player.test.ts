@@ -1,8 +1,9 @@
 import test from 'node:test';
+import { UserVisibleError } from '../shared/errors';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ test('completed or cancelled starts never retain identifiers from closed windows
   const player = new CameraPlayer(
     '',
     (did) => {
-      if (did !== 'blocked') return Promise.reject(new Error('请求失败。'));
+      if (did !== 'blocked') return Promise.reject(new UserVisibleError('请求失败。'));
       started();
       return new Promise((resolve) => {
         allowRead = resolve;
@@ -67,11 +68,11 @@ test('camera media URLs require the exact local host, UUID version and bounded r
 });
 
 test('the bundled runtime matches the pinned v1.10.0 security build', async () => {
-  const expected = '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b';
+  const expected = 'adc250d5d3ac995cc6ee1e9c8216ca40486831e97e37c2b706dcc563d781ba0a';
   assert.equal(CAMERA_RUNTIME_SHA256, expected);
   const executable = await readFile(runtime);
   assert.equal(executable.subarray(0, 2).toString(), 'MZ');
-  assert.equal(executable.length, 21167616);
+  assert.equal(executable.length, 21203968);
   assert.equal(createHash('sha256').update(executable).digest('hex'), expected);
 });
 
@@ -165,8 +166,7 @@ test('overlapping starts of the same camera cancel the older attempt and reject 
     if (results[1].status === 'rejected') assert.match(String(results[1].reason), /视频组件不完整/);
   } finally {
     player.shutdown();
-    await unlink(executable);
-    await rmdir(directory);
+    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 });
 
@@ -220,8 +220,7 @@ test('same-device lens starts are independent and canceling one lens preserves t
     await Promise.all([firstResult, secondResult]);
   } finally {
     player.shutdown();
-    await unlink(executable);
-    await rmdir(directory);
+    await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 });
 

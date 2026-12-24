@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write src electron shared tests scripts .github *.ts *.json *.cjs *.mjs",
     "format:check": "prettier --check src electron shared tests scripts .github *.ts *.json *.cjs *.mjs",
-    "lint": "eslint electron shared src tests",
+    "lint": "eslint electron shared src tests --max-warnings 0",
     "check:unused": "knip --no-progress",
     "perf:state": "tsx scripts/perf-state.ts",
     "perf:desktop": "node scripts/perf-desktop.mjs",
@@ -23,7 +23,7 @@
     "test:desktop": "node scripts/desktop-test.mjs",
     "test:login": "node scripts/login-smoke.mjs",
     "test:package": "node scripts/verify-package.mjs",
-    "verify": "pnpm format:check && pnpm typecheck && pnpm test && pnpm check:portable",
+    "verify": "pnpm format:check && pnpm typecheck && pnpm test && pnpm check:portable && pnpm lint && pnpm check:unused",
     "package:app": "pnpm build && electron-builder --config electron-builder.windows.cjs --win --dir --x64",
     "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1",
     "package:source": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-source.ps1",
@@ -76,9 +76,9 @@
     "win": {
       "signExecutable": false
     },
-    "buildVersion": "2.3.1.0",
-    "buildNumber": "0"
+    "buildVersion": "2.3.1.1",
+    "buildNumber": "1"
   },
-  "releaseVersion": "2.3.1.0",
+  "releaseVersion": "2.3.1.1",
   "releaseRepository": "Andrew7d2/MiHome-For-Windows"
 }

@@ -132,3 +132,16 @@ test('a damaged locked shard in the requested range fails without overwriting th
   assert.equal(await readFile(path.join(directory, latest), 'utf8'), damaged);
   assert.deepEqual(await readdir(directory), files);
 });
+
+test('a V2 shard with matching count and date but modified contents fails intact', async (t) => {
+  const directory = await fixture(t);
+  const store = new Store(directory);
+  const scope = store.scope('account', 'home');
+  await store.history.appendSamples(scope, [point(now, 19)], now);
+  const name = (await readdir(directory)).find((file) => file.includes('-2026-08-01-'))!;
+  const original = JSON.stringify([point(now, 20)]);
+  await writeFile(path.join(directory, name), original);
+  await assert.rejects(store.history.readSamples(scope), /原文件已保留/);
+  assert.equal(await readFile(path.join(directory, name), 'utf8'), original);
+  assert.ok(!(await readdir(directory)).some((file) => file.startsWith('quarantine-')));
+});

@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../../shared/errors';
 // 播放请求结构参考 MiService / hass-xiaomi-miot；已增加资源校验和歌单适配。
 // 原始许可及修改声明见 licenses/REFERENCE-SOURCES.md。
 export function protocol3Music(
@@ -66,7 +67,7 @@ export function protocol3Music(
     ];
   });
   if (!items.some((item) => item.item_id.audio_id === audioId))
-    throw new Error('这首歌暂时没有可用的播放资源，可能受会员或版权限制。');
+    throw new UserVisibleError('这首歌暂时没有可用的播放资源，可能受会员或版权限制。');
   const music = {
     payload: {
       audio_type: 'MUSIC',
@@ -87,6 +88,7 @@ export function protocol3Music(
     /"favorites_id":"(\d{1,20})"/g,
     '"favorites_id":$1',
   );
-  if (Buffer.byteLength(encoded) > 768 * 1024) throw new Error('这个歌单过大，暂时无法整单切换。');
+  if (Buffer.byteLength(encoded) > 768 * 1024)
+    throw new UserVisibleError('这个歌单过大，暂时无法整单切换。');
   return { startaudioid: audioId, music: encoded };
 }

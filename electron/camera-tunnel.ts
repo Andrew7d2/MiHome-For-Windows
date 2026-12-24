@@ -1,7 +1,7 @@
+import { UserVisibleError } from '../shared/errors';
 import dgram, { type Socket, type RemoteInfo } from 'node:dgram';
 import { randomBytes } from 'node:crypto';
 import { connect, isIP, type Socket as TcpSocket } from 'node:net';
-import { networkInterfaces } from 'node:os';
 import { cameraSharedKey, decodeCameraCommand, encodeCameraCommand } from './camera-crypto';
 import {
   ackFrame,
@@ -31,7 +31,7 @@ export interface CameraTunnel {
   move(direction: CameraDirection): Promise<void>;
 }
 
-const cancelled = () => new Error('摄像头连接已取消或关闭。');
+const cancelled = () => new UserVisibleError('摄像头连接已取消或关闭。');
 const endpointKey = (peer: CameraEndpoint) => `${peer.address}:${peer.port}`;
 const matches = (a: CameraEndpoint, b: CameraEndpoint) =>
   a.address === b.address && a.port === b.port;
@@ -108,7 +108,7 @@ class Resources {
     if (this.error || this.signal.aborted) throw cancelled();
     const socket = factory();
     this.sockets.add(socket);
-    socket.on('error', () => this.close(new Error('摄像头网络连接中断，请重试。')));
+    socket.on('error', () => this.close(new UserVisibleError('摄像头网络连接中断，请重试。')));
     socket.once('close', () => this.sockets.delete(socket));
     await new Promise<void>((resolve, reject) => {
       const failed = (error: Error) => {
@@ -133,11 +133,47 @@ interface Link {
   linkReply?: Buffer;
 }
 
-function send(socket: Socket, bytes: Buffer, peer: CameraEndpoint) {
+function send(
+  socket: Socket,
+  bytes: Buffer,
+  peer: CameraEndpoint,
+  onError: (error: Error) => void = () => {},
+  onSuccess?: () => void,
+) {
   try {
-    socket.send(bytes, peer.port, peer.address, () => {});
-  } catch {
-    /* 取消后停止发送 */
+    socket.send(bytes, peer.port, peer.address, (error) => {
+      if (error) onError(error);
+      else onSuccess?.();
+    });
+  } catch (error) {
+    onError(error instanceof Error ? error : new Error('UDP send failed'));
+  }
+}
+
+/* UDP connect consults the operating system route without transmitting a datagram. */
+export async function routedLocalAddress(
+  peer: CameraEndpoint,
+  signal: AbortSignal,
+): Promise<string> {
+  if (signal.aborted) throw cancelled();
+  const probe = dgram.createSocket('udp4');
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const abort = () => reject(cancelled());
+      const cleanup = () => signal.removeEventListener('abort', abort);
+      probe.once('error', (error) => {
+        cleanup();
+        reject(error);
+      });
+      signal.addEventListener('abort', abort, { once: true });
+      probe.once('close', cleanup);
+      probe.connect(peer.port, peer.address, () => {
+        cleanup();
+        resolve(probe.address().address);
+      });
+    });
+  } finally {
+    safeClose(probe);
   }
 }
 
@@ -154,6 +190,7 @@ async function lan(
       cleanup();
       reject(error);
     };
+    const sendFailed = () => fail(new UserVisibleError('摄像头局域网发送失败，请检查网络。'));
     const receive = (bytes: Buffer, from: RemoteInfo) => {
       const packet = parseFrame(bytes);
       if (
@@ -166,14 +203,17 @@ async function lan(
       if (packet.type === 0x41) {
         peer = { address: from.address, port: from.port };
         punch = bytes;
-        send(socket, bytes, peer);
+        send(socket, bytes, peer, sendFailed);
       } else if (punch && [0x42, 0x43].includes(packet.type)) {
         cleanup();
         resolve({ tcp: packet.type === 0x43 });
       }
     };
-    const retry = resources.every(() => send(socket, punch ?? frame(0x30), peer), 500);
-    const timeout = resources.after(() => fail(new Error('摄像头局域网握手超时。')), 4800);
+    const retry = resources.every(() => send(socket, punch ?? frame(0x30), peer, sendFailed), 500);
+    const timeout = resources.after(
+      () => fail(new UserVisibleError('摄像头局域网握手超时。')),
+      4800,
+    );
     const cleanup = () => {
       resources.clear(retry);
       resources.clear(timeout);
@@ -182,7 +222,7 @@ async function lan(
     };
     resources.failures.add(fail);
     socket.on('message', receive);
-    send(socket, frame(0x30), peer);
+    send(socket, frame(0x30), peer, sendFailed);
   });
   if (!ready.tcp) return { peer, socket };
   const tcp = connect({ host: peer.address, port: peer.port });
@@ -191,7 +231,7 @@ async function lan(
     const fail = () => {
       cleanup();
       tcp.destroy();
-      reject(new Error('摄像头局域网视频连接失败。'));
+      reject(new UserVisibleError('摄像头局域网视频连接失败。'));
     };
     const cleanup = () => {
       resources.clear(timer);
@@ -215,6 +255,7 @@ async function relay(
   socket: Socket,
   uid: Buffer,
   servers: CameraEndpoint[],
+  localAddressFor: (peer: CameraEndpoint, signal: AbortSignal) => Promise<string>,
 ): Promise<Link> {
   const candidates = new Map<string, { peer: CameraEndpoint; tokens: Map<string, Buffer> }>();
   let chosen: CameraEndpoint | undefined,
@@ -224,34 +265,75 @@ async function relay(
     stage = '发现',
     pendingLink: Buffer | undefined;
   let registrationAttempts = 0;
-  const localAddress =
-    Object.values(networkInterfaces())
-      .flat()
-      .find((entry) => entry && !entry.internal && entry.family === 'IPv4')?.address ?? '0.0.0.0';
-  const register = (peer: CameraEndpoint, value: Buffer, repeats: number) => {
+  const register = (peer: CameraEndpoint, value: Buffer, repeats: number, failed?: () => void) => {
     const packet = frame(0x83, Buffer.concat([value, uid, Buffer.alloc(4)]));
-    for (let attempt = 0; attempt < repeats; attempt++) send(socket, packet, peer);
+    let errors = 0;
+    for (let attempt = 0; attempt < repeats; attempt++)
+      send(socket, packet, peer, () => {
+        if (++errors === repeats) failed?.();
+      });
   };
   return new Promise<Link>((resolve, reject) => {
+    let finished = false,
+      finishing = false;
     const fail = (error: Error) => {
+      if (finished) return;
+      finished = true;
       cleanup();
       reject(error);
     };
-    const finish = (bytes: Buffer) => {
+    const finish = async (bytes: Buffer) => {
       if (!established || !session) {
         pendingLink = Buffer.from(bytes);
         return;
       }
+      if (finished || finishing) return;
+      finishing = true;
+      const peer = session;
       let reply: Buffer;
       try {
-        reply = sessionLink(bytes, uid, { address: localAddress, port: socket.address().port });
+        const localAddress = await localAddressFor(
+          peer,
+          AbortSignal.any([resources.signal, AbortSignal.timeout(2500)]),
+        );
+        if (finished || resources.error || session !== peer) return;
+        try {
+          reply = sessionLink(bytes, uid, { address: localAddress, port: socket.address().port });
+        } catch {
+          return; // Ignore a malformed link packet; a valid one may still arrive.
+        }
       } catch {
+        if (session === peer)
+          fail(new UserVisibleError('摄像头中继网络路由不可用，请检查网络后重试。'));
         return;
+      } finally {
+        finishing = false;
       }
-      send(socket, frame(0x28, reply), session);
-      cleanup();
-      resolve({ socket, peer: session, linkRequest: Buffer.from(bytes), linkReply: reply });
+      send(
+        socket,
+        frame(0x28, reply),
+        peer,
+        () => fail(new UserVisibleError('摄像头中继发送失败，请重试。')),
+        () => {
+          if (finished || session !== peer) return;
+          finished = true;
+          cleanup();
+          resolve({ socket, peer, linkRequest: Buffer.from(bytes), linkReply: reply });
+        },
+      );
     };
+    let chosenCandidateKey: string | undefined;
+    const resetCandidate = (peer: CameraEndpoint) => {
+      if (finished || (peer !== chosen && peer !== session)) return;
+      if (chosenCandidateKey) candidates.delete(chosenCandidateKey);
+      chosen = session = undefined;
+      chosenCandidateKey = undefined;
+      token = pendingLink = undefined;
+      established = false;
+      stage = '发现';
+    };
+    const sendChosen = (peer: CameraEndpoint, bytes: Buffer) =>
+      send(socket, bytes, peer, () => resetCandidate(peer));
     const receive = (bytes: Buffer, from: RemoteInfo) => {
       const packet = parseFrame(bytes);
       if (!packet) return;
@@ -272,12 +354,15 @@ async function relay(
         if (candidate.tokens.size < 16) candidate.tokens.set(value.toString('hex'), value);
         candidates.set(key, candidate);
         register(peer, value, 4);
-        send(socket, frame(0x70), peer);
+        send(socket, frame(0x70), peer, () => {
+          if (!chosen) candidates.delete(key);
+        });
         stage = '注册';
       } else if (packet.type === 0x71 && !chosen && candidates.has(endpointKey(from))) {
+        chosenCandidateKey = endpointKey(from);
         chosen = { address: from.address, port: 25000 };
         stage = '分配端口';
-        send(socket, frame(0x72), chosen);
+        sendChosen(chosen, frame(0x72));
       } else if (
         packet.type === 0x73 &&
         chosen &&
@@ -295,18 +380,21 @@ async function relay(
         if (packet.type === 0x84) {
           established = true;
           stage = '会话确认';
-          if (pendingLink) finish(pendingLink);
-        } else if (packet.type === 0x28 && packet.body.length === 88) finish(packet.body);
-        else if (packet.type === 0xe0 && !packet.body.length) send(socket, frame(0xe1), session);
+          if (pendingLink) void finish(pendingLink);
+        } else if (packet.type === 0x28 && packet.body.length === 88) void finish(packet.body);
+        else if (packet.type === 0xe0 && !packet.body.length) sendChosen(session, frame(0xe1));
       }
     };
     const retrySend = () => {
       if (session && token) {
         const payload = Buffer.concat([uid, address16(session), token]);
         for (const server of servers) send(socket, frame(0x80, payload), server);
-        if (!established) register(session, token, 24);
+        if (!established) {
+          const peer = session;
+          register(peer, token, 24, () => resetCandidate(peer));
+        }
       } else if (chosen) {
-        send(socket, frame(0x72), chosen);
+        sendChosen(chosen, frame(0x72));
       } else {
         // 注册无应答时重新发现中继，不能一直重放同一批失效候选和令牌。
         if (candidates.size && ++registrationAttempts >= 8) {
@@ -314,15 +402,24 @@ async function relay(
           registrationAttempts = 0;
           stage = '发现';
         }
-        if (!candidates.size) for (const server of servers) send(socket, frame(0x67, uid), server);
+        if (!candidates.size) {
+          let failed = 0;
+          for (const server of servers)
+            send(socket, frame(0x67, uid), server, () => {
+              if (++failed === servers.length && !chosen && !candidates.size)
+                fail(new UserVisibleError('摄像头异地中继发送失败，请检查网络后重试。'));
+            });
+        }
         for (const candidate of candidates.values()) {
           for (const value of candidate.tokens.values()) register(candidate.peer, value, 4);
-          send(socket, frame(0x70), candidate.peer);
+          send(socket, frame(0x70), candidate.peer, () => {
+            if (!chosen) candidates.delete(endpointKey(candidate.peer));
+          });
         }
       }
     };
     const timeout = resources.after(
-      () => fail(new Error(`摄像头异地中继${stage}超时，请检查网络后重试。`)),
+      () => fail(new UserVisibleError(`摄像头异地中继${stage}超时，请检查网络后重试。`)),
       24000,
     );
     const retry = resources.every(retrySend, 500);
@@ -406,8 +503,8 @@ class Bridge implements CameraTunnel {
     helper.on('message', this.localPacket);
     if (link.tcp) {
       link.tcp.on('data', this.tcpPacket);
-      link.tcp.on('error', () => resources.close(new Error('摄像头视频连接中断。')));
-      link.tcp.on('close', () => resources.close(new Error('摄像头视频连接已断开。')));
+      link.tcp.on('error', () => resources.close(new UserVisibleError('摄像头视频连接中断。')));
+      link.tcp.on('close', () => resources.close(new UserVisibleError('摄像头视频连接已断开。')));
     } else
       link.socket.on('message', (bytes, peer) => {
         if (matches(link.peer, peer)) this.remotePacket(bytes);
@@ -431,17 +528,20 @@ class Bridge implements CameraTunnel {
     if (this.resources.error) return;
     if (this.link.tcp) {
       if (this.link.tcp.writableLength > 2 * 1024 * 1024) {
-        this.resources.close(new Error('摄像头传输队列已满。'));
+        this.resources.close(new UserVisibleError('摄像头传输队列已满。'));
         return;
       }
       const prefix = Buffer.alloc(8);
       prefix.writeUInt16BE(bytes.length);
       prefix[2] = 0x68;
       this.link.tcp.write(Buffer.concat([prefix, bytes]), (error) => {
-        if (error) this.resources.close(new Error('摄像头传输失败。'));
+        if (error) this.resources.close(new UserVisibleError('摄像头传输失败。'));
         else written?.();
       });
-    } else send(this.link.socket, bytes, this.link.peer);
+    } else
+      send(this.link.socket, bytes, this.link.peer, () =>
+        this.resources.close(new UserVisibleError('摄像头传输失败。')),
+      );
   }
   private local(bytes: Buffer) {
     if (this.helperPeer && !this.resources.error) send(this.helper, bytes, this.helperPeer);
@@ -522,14 +622,14 @@ class Bridge implements CameraTunnel {
   };
   private tcpPacket = (bytes: Buffer) => {
     if (this.tcpBuffer.length + bytes.length > 512 * 1024) {
-      this.resources.close(new Error('摄像头视频数据过大。'));
+      this.resources.close(new UserVisibleError('摄像头视频数据过大。'));
       return;
     }
     this.tcpBuffer = Buffer.concat([this.tcpBuffer, bytes]);
     while (this.tcpBuffer.length >= 8) {
       const size = this.tcpBuffer.readUInt16BE();
       if (size < 4 || this.tcpBuffer[2] !== 0x68) {
-        this.resources.close(new Error('摄像头视频帧无效。'));
+        this.resources.close(new UserVisibleError('摄像头视频帧无效。'));
         return;
       }
       if (this.tcpBuffer.length < size + 8) break;
@@ -555,7 +655,7 @@ class Bridge implements CameraTunnel {
       return;
     }
     if (packet.type === 0xf1) {
-      this.resources.close(new Error('摄像头已关闭视频连接。'));
+      this.resources.close(new UserVisibleError('摄像头已关闭视频连接。'));
       return;
     }
     if (packet.type === 0xd1) {
@@ -585,7 +685,7 @@ class Bridge implements CameraTunnel {
           this.enqueue(index, message(body));
         }
     } catch {
-      this.resources.close(new Error('摄像头数据乱序或长度异常，请重新连接。'));
+      this.resources.close(new UserVisibleError('摄像头数据乱序或长度异常，请重新连接。'));
     }
   }
   private commandResponse(body: Buffer): boolean {
@@ -618,9 +718,9 @@ class Bridge implements CameraTunnel {
       request.response =
         result && typeof result === 'object' && 'ret' in result && result.ret === 0
           ? true
-          : new Error('摄像头未接受云台指令。');
+          : new UserVisibleError('摄像头未接受云台指令。');
     } catch {
-      request.response = new Error('摄像头云台响应无效。');
+      request.response = new UserVisibleError('摄像头云台响应无效。');
     }
     this.complete();
     return true;
@@ -649,7 +749,7 @@ class Bridge implements CameraTunnel {
         if (inFlight++ >= 128) break;
         if (now - packet.sent < 500) continue;
         if (packet.attempts >= 12) {
-          this.resources.close(new Error('视频组件接收超时，请重新播放。'));
+          this.resources.close(new UserVisibleError('视频组件接收超时，请重新播放。'));
           return;
         }
         packet.sent = now;
@@ -725,15 +825,15 @@ class Bridge implements CameraTunnel {
     if (this.resources.error) return;
     const now = Date.now();
     if (now - this.lastReceived > 30000) {
-      this.resources.close(new Error('摄像头视频连接超时。'));
+      this.resources.close(new UserVisibleError('摄像头视频连接超时。'));
       return;
     }
     if (this.active?.started && now - this.active.started > 4500) {
       if (!this.active.direction) {
-        this.resources.close(new Error('摄像头指令确认超时，请重试。'));
+        this.resources.close(new UserVisibleError('摄像头指令确认超时，请重试。'));
         return;
       }
-      const error = new Error('摄像头云台响应超时，请重新连接后控制。');
+      const error = new UserVisibleError('摄像头云台响应超时，请重新连接后控制。');
       this.controlUncertain = true;
       this.active.reject(error);
       this.active = undefined;
@@ -754,7 +854,7 @@ class Bridge implements CameraTunnel {
   };
   move(direction: CameraDirection): Promise<void> {
     if (!['left', 'right', 'up', 'down', 'stop'].includes(direction))
-      return Promise.reject(new Error('云台方向无效。'));
+      return Promise.reject(new UserVisibleError('云台方向无效。'));
     if (this.resources.error) return Promise.reject(this.resources.error);
     if (direction === 'stop') {
       this.requests = this.requests.filter((request) => {
@@ -766,11 +866,12 @@ class Bridge implements CameraTunnel {
       if (this.active?.direction) this.active.noRetry = true;
       return Promise.resolve();
     }
-    if (!this.authenticated) return Promise.reject(new Error('请等待摄像头完成连接后再控制云台。'));
+    if (!this.authenticated)
+      return Promise.reject(new UserVisibleError('请等待摄像头完成连接后再控制云台。'));
     if (this.controlUncertain)
-      return Promise.reject(new Error('云台上次指令尚未确认，请重新连接后控制。'));
+      return Promise.reject(new UserVisibleError('云台上次指令尚未确认，请重新连接后控制。'));
     if (this.requests.filter((request) => request.direction).length >= 4)
-      return Promise.reject(new Error('云台正在处理上一条指令。'));
+      return Promise.reject(new UserVisibleError('云台正在处理上一条指令。'));
     const operation = { left: 1, right: 2, up: 3, down: 4 }[direction];
     const body = Buffer.alloc(4);
     body.writeUInt32BE(0x112);
@@ -791,6 +892,7 @@ class Bridge implements CameraTunnel {
 
 export function createCameraTunnelOpener(
   socketFactory: () => Socket = () => dgram.createSocket('udp4'),
+  localAddressFor = routedLocalAddress,
 ) {
   return async (
     source: string,
@@ -812,11 +914,11 @@ export function createCameraTunnelOpener(
         url.searchParams.get('device_public') ?? '',
       );
     } catch {
-      throw new Error('摄像头连接参数无效，请刷新后重试。');
+      throw new UserVisibleError('摄像头连接参数无效，请刷新后重试。');
     }
     const resources = new Resources(signal);
     const budget = resources.after(
-      () => resources.close(new Error('摄像头连接超时，请重试。')),
+      () => resources.close(new UserVisibleError('摄像头连接超时，请重试。')),
       30000,
     );
     try {
@@ -829,7 +931,7 @@ export function createCameraTunnelOpener(
           isIP(host) !== 4 ||
           !(a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168))
         )
-          throw new Error('摄像头局域网地址无效。');
+          throw new UserVisibleError('摄像头局域网地址无效。');
         const socket = await resources.socket(socketFactory);
         try {
           link = await lan(resources, socket, host, Number(url.port) || 32108);
@@ -849,9 +951,15 @@ export function createCameraTunnelOpener(
             port: 32100,
           }));
         } catch {
-          throw new Error('摄像头未提供有效的异地中继信息，请刷新后重试。');
+          throw new UserVisibleError('摄像头未提供有效的异地中继信息，请刷新后重试。');
         }
-        link = await relay(resources, await resources.socket(socketFactory), uid, servers);
+        link = await relay(
+          resources,
+          await resources.socket(socketFactory),
+          uid,
+          servers,
+          localAddressFor,
+        );
       }
       const helper = await resources.socket(socketFactory, '127.0.0.1');
       if (resources.error || signal.aborted) throw cancelled();
@@ -860,9 +968,9 @@ export function createCameraTunnelOpener(
     } catch (error) {
       key.fill(0);
       resources.close();
-      throw error instanceof Error && /^[\u3400-\u9fff]/.test(error.message)
+      throw error instanceof UserVisibleError
         ? error
-        : new Error('摄像头传输连接失败，请重试。');
+        : new UserVisibleError('摄像头传输连接失败，请重试。');
     }
   };
 }

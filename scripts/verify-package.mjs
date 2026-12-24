@@ -78,7 +78,7 @@ assert.deepEqual(
 );
 assert.equal(
   createHash('sha256').update(cameraRuntime).digest('hex'),
-  '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b',
+  'adc250d5d3ac995cc6ee1e9c8216ca40486831e97e37c2b706dcc563d781ba0a',
   'Camera runtime must match the pinned official executable',
 );
 assert.equal(manifest.version, source.version);

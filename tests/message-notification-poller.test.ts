@@ -15,6 +15,28 @@ function fixture() {
   return snapshot;
 }
 
+test('scheduled polling starts only for an active scope and stops without another request', async () => {
+  const snapshot = fixture();
+  snapshot.settings.systemNotifications = false;
+  let reads = 0;
+  const poller = new MessageNotificationPoller({
+    snapshot: () => snapshot,
+    read: async () => {
+      reads++;
+      return [];
+    },
+    deliver: () => {},
+  });
+  poller.start();
+  assert.equal(reads, 0);
+  snapshot.settings.systemNotifications = true;
+  await poller.tick();
+  assert.equal(reads, 1);
+  poller.stop();
+  await poller.tick();
+  assert.equal(reads, 1);
+});
+
 test('cloud notification polling runs without device sync and bounds requests to ten seconds', async () => {
   const snapshot = fixture();
   let now = 0,

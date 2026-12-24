@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { dialog, type BrowserWindow } from 'electron';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import type { HomeService } from './service';
@@ -16,17 +17,17 @@ export async function dataFile(
     typeof days !== 'number' ||
     ![1, 30, 400].includes(days)
   )
-    throw new Error('导出请求无效');
+    throw new UserVisibleError('导出请求无效');
   const snapshot = structuredClone(service.snapshot);
   if (snapshot.mode !== 'live' || !snapshot.account || !snapshot.homeId)
-    throw new Error('请先连接家庭');
+    throw new UserVisibleError('请先连接家庭');
   const scope = service.store.scope(snapshot.account.id, snapshot.homeId);
   const check = () => {
     if (
       service.snapshot.mode !== 'live' ||
       scope !== service.store.scope(service.snapshot.account?.id ?? '', service.snapshot.homeId)
     )
-      throw new Error('账号或家庭已切换，请重新操作。');
+      throw new UserVisibleError('账号或家庭已切换，请重新操作。');
   };
   if (operation === 'restore-history') {
     const result = await dialog.showOpenDialog(window, {
@@ -36,9 +37,10 @@ export async function dataFile(
     });
     if (result.canceled || !result.filePaths[0]) return false;
     check();
-    if ((await stat(result.filePaths[0])).size > 64 * 1024 * 1024) throw new Error('历史文件过大');
+    if ((await stat(result.filePaths[0])).size > 64 * 1024 * 1024)
+      throw new UserVisibleError('历史文件过大');
     const bytes = await readFile(result.filePaths[0]);
-    if (bytes.length > 64 * 1024 * 1024) throw new Error('历史文件过大');
+    if (bytes.length > 64 * 1024 * 1024) throw new UserVisibleError('历史文件过大');
     await restoreHistoryArchive(service.store, scope, JSON.parse(bytes.toString('utf8')), check);
     check();
     service.notice('历史已恢复', '已合并有效记录，重复记录不会重复计入。');

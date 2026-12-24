@@ -1,5 +1,14 @@
+import { UserVisibleError } from '../../shared/errors';
 import { Expand, LoaderCircle, Play, RefreshCw, Square, Video, VideoOff } from 'lucide-react';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import type { CameraLens, CameraQuality, CameraSession, Device } from '../../shared/types';
 import { cameraErrorMessage } from '../../shared/camera';
 import { bridge } from '../bridge';
@@ -48,12 +57,14 @@ const CameraPreview = forwardRef<
     disabled,
     online: device.online,
   });
-  availability.current = {
-    did: device.did,
-    homeId: device.homeId,
-    disabled,
-    online: device.online,
-  };
+  useLayoutEffect(() => {
+    availability.current = {
+      did: device.did,
+      homeId: device.homeId,
+      disabled,
+      online: device.online,
+    };
+  }, [device.did, device.homeId, disabled, device.online]);
   const sleeping = lensSleeping(device, lens);
   const did = device.did;
   const release = useCallback(async () => {
@@ -76,12 +87,12 @@ const CameraPreview = forwardRef<
     setMessage('');
   }, [release]);
   const fail = useCallback(
-    (cause?: unknown) => {
+    (cause?: unknown, fromBridge = false) => {
       generation.current++;
       void release();
       setUrl('');
       setPhase('error');
-      setMessage(cameraErrorMessage(cause));
+      setMessage(cameraErrorMessage(cause, fromBridge));
     },
     [release],
   );
@@ -108,7 +119,10 @@ const CameraPreview = forwardRef<
   }, [sleeping, stop]);
   useEffect(() => {
     if (phase !== 'connecting') return;
-    const timer = window.setTimeout(() => fail(new Error('连接超时，请检查网络后重试。')), 60_000);
+    const timer = window.setTimeout(
+      () => fail(new UserVisibleError('连接超时，请检查网络后重试。')),
+      60_000,
+    );
     return () => window.clearTimeout(timer);
   }, [phase, attempt, fail]);
   const start = async (nextQuality: CameraQuality) => {
@@ -141,7 +155,7 @@ const CameraPreview = forwardRef<
       session.current = next;
       setUrl(next.url);
     } catch (cause) {
-      if (current()) fail(cause);
+      if (current()) fail(cause, true);
     }
   };
   useImperativeHandle(ref, () => ({ start, stop }));
@@ -427,7 +441,7 @@ export function CameraControls({ device, disabled }: { device: Device; disabled:
           sessionId={states.primary.session.id}
           canReturnHome={states.primary.session.homePosition === true}
           disabled={disabled}
-          onError={(cause) => setMessage(cameraErrorMessage(cause))}
+          onError={(cause) => setMessage(cameraErrorMessage(cause, true))}
         />
       )}
     </section>

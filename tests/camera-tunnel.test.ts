@@ -3,13 +3,21 @@ import test from 'node:test';
 import dgram, { type RemoteInfo, type Socket } from 'node:dgram';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createCameraTunnelOpener } from '../electron/camera-tunnel';
+import { createCameraTunnelOpener, routedLocalAddress } from '../electron/camera-tunnel';
 import {
   cameraSharedKey,
   decodeCameraCommand,
   encodeCameraCommand,
 } from '../electron/camera-crypto';
-import { ackFrame, command, dataFrame, frame, message, parseFrame } from '../electron/camera-wire';
+import {
+  ackFrame,
+  command,
+  dataFrame,
+  decodeAddress16,
+  frame,
+  message,
+  parseFrame,
+} from '../electron/camera-wire';
 
 const secret = '77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a';
 const publicKey = 'de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f';
@@ -22,6 +30,32 @@ async function udp() {
   await once(socket, 'listening');
   return socket;
 }
+
+test('route probe uses the system-selected local address for the destination without sending a packet', async () => {
+  const socket = await udp();
+  try {
+    let packets = 0;
+    socket.on('message', () => packets++);
+    assert.equal(
+      await routedLocalAddress(
+        { address: '127.0.0.1', port: socket.address().port },
+        new AbortController().signal,
+      ),
+      '127.0.0.1',
+    );
+    await delay(25);
+    assert.equal(packets, 0);
+    await assert.rejects(
+      routedLocalAddress(
+        { address: '127.0.0.1', port: socket.address().port },
+        AbortSignal.abort(),
+      ),
+      /取消/,
+    );
+  } finally {
+    socket.close();
+  }
+});
 
 function until(
   socket: Socket,
@@ -88,6 +122,17 @@ function network(routes: Map<string, Socket>) {
   };
   return { factory, sockets, destinations };
 }
+
+test('an explicit UDP send failure ends an unreachable LAN handshake before the normal timeout', async () => {
+  const wire = network(new Map());
+  const started = Date.now();
+  await assert.rejects(
+    createCameraTunnelOpener(wire.factory)(source, new AbortController().signal),
+    /局域网发送失败/,
+  );
+  assert.ok(Date.now() - started < 3000);
+  assert.deepEqual(wire.destinations, ['192.168.1.77:32108']);
+});
 
 async function helperHandshake(helper: Socket, url: string) {
   const port = Number(new URL(url).port);
@@ -619,6 +664,11 @@ test(
         assert.equal(bytes[5], 2);
         assert.deepEqual(bytes.subarray(8, 60), link.subarray(4, 56));
         assert.equal(bytes.subarray(60, 68).toString('hex'), 'feffffff40302010');
+        assert.equal(
+          decodeAddress16(bytes.subarray(68, 84)).address,
+          '10.42.0.7',
+          'session advertises the selected route rather than the first adapter',
+        );
         assert.equal(bytes.subarray(84).toString('hex'), '0200d4c308080408');
         linkReplies++;
       } else if (bytes[1] === 0xd0) {
@@ -633,7 +683,10 @@ test(
       }
     });
     const controller = new AbortController(),
-      open = createCameraTunnelOpener(wire.factory);
+      open = createCameraTunnelOpener(wire.factory, async (peer) => {
+        assert.deepEqual(peer, { address: '9.9.9.9', port: 28001 });
+        return '10.42.0.7';
+      });
     let tunnel: Awaited<ReturnType<typeof open>> | undefined;
     try {
       const remote =
@@ -747,6 +800,36 @@ async function gatedRelayFixture() {
     },
   };
 }
+
+test(
+  'LAN send failure falls back immediately and one failed rendezvous leaves the other usable',
+  { timeout: 5000 },
+  async () => {
+    const fixture = await gatedRelayFixture();
+    fixture.routes.delete('8.8.8.8:32100');
+    const controller = new AbortController();
+    const open = createCameraTunnelOpener(fixture.wire.factory, async () => '10.0.0.7');
+    const request = until(fixture.session, (bytes) => bytes[1] === 0x83);
+    const pending = open(fixture.remote.replace('local=0', 'local=1'), controller.signal);
+    try {
+      await request;
+      fixture.establish([...fixture.sessions.values()][0]);
+      const result = await pending;
+      assert.equal(result.route, 'relay');
+      assert.equal(
+        fixture.wire.destinations.filter((endpoint) => endpoint === '192.168.1.77:32108').length,
+        1,
+      );
+      assert.ok(fixture.wire.destinations.includes('8.8.8.8:32100'));
+      assert.ok(fixture.wire.destinations.includes('1.1.1.1:32100'));
+    } finally {
+      controller.abort();
+      await Promise.allSettled([pending]);
+      await delay(30);
+      fixture.close();
+    }
+  },
+);
 
 test(
   'relay registration refreshes stale discovery and keeps every fresh server token',

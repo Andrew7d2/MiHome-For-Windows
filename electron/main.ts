@@ -39,13 +39,16 @@ import {
   createSettingsBackup,
   parseSettingsBackup,
   readSettingsBackupFile,
+  writeSettingsBackupFile,
 } from './settings-backup';
 import { AutomaticSettingsBackups, settingsBackupAccount } from './automatic-settings-backups';
 import { recoverSettings } from './validation';
 import { TrayClickGuard } from './tray-click-guard';
 import { SystemNotificationEvents, type SystemNotification } from './system-notifications';
 import { orderScope } from '../shared/device-ui';
-import { AccountVault } from './account-vault';
+import { assertOperationScope, operationScope } from '../shared/operation-scope';
+import { publicErrorMessage, UserVisibleError } from '../shared/errors';
+import { AccountVault, readStartupSession } from './account-vault';
 import { forgetAccountAfterPersistence } from './account-operations';
 import { desktopWindowBounds, trayLayout, TRAY_PANEL_HEIGHT } from './tray-layout';
 import { startupVisibility } from './startup-visibility';
@@ -71,13 +74,18 @@ const snapshotWindows = new SnapshotWindows();
 const windowFile = (role: 'main' | 'tray') =>
   path.join(__dirname, '../dist', role === 'tray' ? 'tray.html' : 'index.html');
 function desktopWindow(id?: number) {
-  if (main && !main.isDestroyed() && main.webContents.id === id)
+  if (main && !main.isDestroyed() && !main.webContents.isDestroyed() && main.webContents.id === id)
     return {
       window: main,
       role: 'main' as const,
       expectedUrl: pathToFileURL(windowFile('main')).href,
     };
-  if (trayWindow && !trayWindow.isDestroyed() && trayWindow.webContents.id === id)
+  if (
+    trayWindow &&
+    !trayWindow.isDestroyed() &&
+    !trayWindow.webContents.isDestroyed() &&
+    trayWindow.webContents.id === id
+  )
     return {
       window: trayWindow,
       role: 'tray' as const,
@@ -154,13 +162,7 @@ function configureHomeActionShortcut(): void {
         })
         .catch((error) => {
           if (scope === orderScope(service.snapshot))
-            service.notice(
-              '整屋动作未完成',
-              error instanceof Error && /^[\u3400-\u9fff]/.test(error.message)
-                ? error.message
-                : '请稍后重试。',
-              'warning',
-            );
+            service.notice('整屋动作未完成', publicErrorMessage(error, '请稍后重试。'), 'warning');
         });
     },
     (shortcut) =>
@@ -174,7 +176,6 @@ function configureHomeActionShortcut(): void {
 const trayClicks = new TrayClickGuard();
 const notificationEvents = new SystemNotificationEvents();
 let messagePoller: MessageNotificationPoller | undefined;
-let messagePollTimer: NodeJS.Timeout | undefined;
 let deviceStateTimer: NodeJS.Timeout | undefined;
 function showSystemNotification(event: SystemNotification): void {
   if (process.env.MIHOME_TEST_DATA_DIR || !Notification.isSupported()) return;
@@ -182,7 +183,8 @@ function showSystemNotification(event: SystemNotification): void {
     const notification = new Notification({ title: event.title, body: event.body, icon: icon() });
     notification.on('click', () => {
       showMain();
-      main?.webContents.send('open-messages');
+      if (main && !main.isDestroyed() && !main.webContents.isDestroyed())
+        main.webContents.send('open-messages');
     });
     notification.show();
   } catch {}
@@ -208,7 +210,7 @@ function showMain() {
   }
 }
 function positionTray() {
-  if (!trayWindow) return;
+  if (!trayWindow || trayWindow.isDestroyed()) return;
   const zoom = service.snapshot.settings.zoom;
   trayWindow.setBounds(
     trayLayout({
@@ -221,6 +223,7 @@ function positionTray() {
   );
 }
 function toggleTray() {
+  if (trayWindow?.isDestroyed()) trayWindow = null;
   if (trayWindow?.isVisible()) {
     trayWindow.hide();
     return;
@@ -278,7 +281,8 @@ function toggleTray() {
 function secure(window: BrowserWindow) {
   const owner = window.webContents.id;
   const resetDetails = () => {
-    window.webContents.send('window-hidden');
+    if (!window.isDestroyed() && !window.webContents.isDestroyed())
+      window.webContents.send('window-hidden');
     void cameraPlayer?.stopOwner(owner);
   };
   const refreshSnapshot = () => snapshotWindows.send(window, () => service.snapshotFrame());
@@ -361,7 +365,6 @@ if (!app.requestSingleInstanceLock()) {
     windowsAutomation?.reset(true);
     clearInterval(windowsAutomationTimer);
     messagePoller?.stop();
-    clearInterval(messagePollTimer);
     clearInterval(deviceStateTimer);
     desktopRefresh.stop();
     cameraPlayer?.shutdown();
@@ -386,11 +389,12 @@ if (!app.requestSingleInstanceLock()) {
           desktopIcon,
         );
       const store = new Store(app.getPath('userData'));
-      const accountVault = new AccountVault(store, {
+      const accountCipher = {
         available: credentialEncryptionAvailable,
-        encrypt: (plaintext) => safeStorage.encryptString(plaintext),
-        decrypt: (ciphertext) => safeStorage.decryptString(ciphertext),
-      });
+        encrypt: (plaintext: string) => safeStorage.encryptString(plaintext),
+        decrypt: (ciphertext: Buffer) => safeStorage.decryptString(ciphertext),
+      };
+      const accountVault = new AccountVault(store, accountCipher);
       await initializeAutoStartPreference(
         app,
         startupContext,
@@ -414,7 +418,7 @@ if (!app.requestSingleInstanceLock()) {
           .catch(() => {})
           .then(async () => {
             if (session && !credentialEncryptionAvailable())
-              throw new Error('Windows 凭据加密暂不可用，无法保存登录。');
+              throw new UserVisibleError('Windows 凭据加密暂不可用，无法保存登录。');
             await store.atomic(
               'session.bin',
               session ? safeStorage.encryptString(JSON.stringify(session)) : Buffer.alloc(0),
@@ -426,6 +430,7 @@ if (!app.requestSingleInstanceLock()) {
                   service?.snapshot.account?.id === session.userId
                     ? service.snapshot.account.name
                     : undefined,
+                  false,
                 );
               } catch {
                 service?.notice(
@@ -470,6 +475,7 @@ if (!app.requestSingleInstanceLock()) {
         }),
         app.isPackaged && process.platform === 'win32' && !process.env.MIHOME_TEST_DATA_DIR
           ? new AutomaticSettingsBackups(
+              path.join(path.dirname(process.execPath), 'Backup'),
               path.join(path.dirname(process.execPath), 'settings-backups'),
             )
           : undefined,
@@ -543,7 +549,7 @@ if (!app.requestSingleInstanceLock()) {
         }, 400);
       };
       const fitDisplays = () => {
-        if (trayWindow?.isVisible()) positionTray();
+        if (trayWindow && !trayWindow.isDestroyed() && trayWindow.isVisible()) positionTray();
         if (
           !main ||
           main.isDestroyed() ||
@@ -598,6 +604,18 @@ if (!app.requestSingleInstanceLock()) {
       main.webContents.once('did-finish-load', () => {
         if (launchVisibility.main) showMain();
       });
+      const checkScope = (scope?: string) =>
+        assertOperationScope(scope, service.snapshot, service.scopeGeneration);
+      const markActiveAccount = async () => {
+        const id = service.snapshot.mode === 'live' ? service.snapshot.account?.id : undefined;
+        if (id && service.client.getSession()?.userId === id) {
+          try {
+            await accountVault.markUsed(id);
+          } catch {
+            service.notice('多账号保存失败', '登录仍可使用，无法更新最近使用时间。', 'warning');
+          }
+        }
+      };
       registerIpc(ipcMain, desktopWindow, {
         async releaseUpdate() {
           await releaseCheck;
@@ -625,22 +643,30 @@ if (!app.requestSingleInstanceLock()) {
         bootstrap: () => service.snapshotFrame(),
         refresh: () => service.refresh(),
         selectHome: (_, id) => service.selectHome(id),
-        setDemo(_, enabled) {
+        setDemo(_, enabled, scope) {
+          checkScope(scope);
           accountChange++;
           return service.setDemo(enabled);
         },
         async loginStart() {
           accountChange++;
           const result = await service.loginStart();
-          if ('status' in result) configureDesktop();
+          if ('status' in result) {
+            await markActiveAccount();
+            configureDesktop();
+          }
           return result;
         },
         async loginPoll(_, id) {
           const result = await service.loginPoll(id);
-          if (result.status === 'success') configureDesktop();
+          if (result.status === 'success') {
+            await markActiveAccount();
+            configureDesktop();
+          }
           return result;
         },
-        logout() {
+        logout(_, scope) {
+          checkScope(scope);
           accountChange++;
           return service.logout();
         },
@@ -648,16 +674,21 @@ if (!app.requestSingleInstanceLock()) {
         async switchAccount(_, id) {
           const revision = ++accountChange;
           const session = await accountVault.read(id);
-          if (revision !== accountChange) throw new Error('账号选择已改变，请重新操作。');
-          if (!session) throw new Error('账号已移除，请重新扫码。');
+          if (revision !== accountChange)
+            throw new UserVisibleError('账号选择已改变，请重新操作。');
+          if (!session) throw new UserVisibleError('账号已移除，请重新扫码。');
           const result = await service.activateAccount(session);
+          if (revision === accountChange) await markActiveAccount();
           configureDesktop();
           return result;
         },
-        async forgetAccount(_, id) {
-          accountChange++;
+        async forgetAccount(_, id, scope) {
+          checkScope(scope);
+          const revision = ++accountChange;
           if (service.snapshot.account?.id === id || service.client.getSession()?.userId === id)
             await service.logout();
+          if (revision !== accountChange)
+            throw new UserVisibleError('账号选择已改变，请重新操作。');
           await forgetAccountAfterPersistence(accountVault, id, authPersistence);
           return service.send();
         },
@@ -672,7 +703,8 @@ if (!app.requestSingleInstanceLock()) {
         },
         securityCameras: () => service.securityCameras(),
         startCamera({ window }, did, quality, lens, homeId) {
-          if (process.platform !== 'win32') throw new Error('当前实时视频组件仅支持 Windows。');
+          if (process.platform !== 'win32')
+            throw new UserVisibleError('当前实时视频组件仅支持 Windows。');
           return cameraPlayer!.start(window.webContents.id, did, quality, lens, homeId);
         },
         moveCamera: ({ window }, id, direction) =>
@@ -682,7 +714,7 @@ if (!app.requestSingleInstanceLock()) {
         },
         stopCamera: ({ window }, id) => cameraPlayer!.stop(id, window.webContents.id),
         async configureCameraNetwork(_, did, mode) {
-          if (cameraNetworkBusy) throw new Error('请先完成当前网络授权。');
+          if (cameraNetworkBusy) throw new UserVisibleError('请先完成当前网络授权。');
           const ip = service.cameraNetworkAddress(did, mode);
           cameraNetworkBusy = true;
           try {
@@ -692,11 +724,20 @@ if (!app.requestSingleInstanceLock()) {
           }
         },
         setProperty: (_, request) => service.setProperty(request),
-        invokeAction: (_, did, siid, aiid, input) => service.invokeAction(did, siid, aiid, input),
+        invokeAction: (_, did, siid, aiid, input, scope) => {
+          checkScope(scope);
+          return service.invokeAction(did, siid, aiid, input, undefined, scope);
+        },
         runScene: (_, id) => service.runScene(id),
-        runHomeAction: (_, action, sceneId) => service.runHomeAction(action, sceneId),
+        runHomeAction: (_, action, sceneId, scope) => {
+          checkScope(scope);
+          return service.runHomeAction(action, sceneId, undefined, scope);
+        },
         sendVoice: (_, did, text) => service.sendVoice(did, text),
-        startWasherDraft: (_, did, draft) => service.startWasherDraft(did, draft),
+        startWasherDraft: (_, did, draft, scope) => {
+          checkScope(scope);
+          return service.startWasherDraft(did, draft, scope);
+        },
         history: (_, days) => service.history(days),
         deviceHistory: (_, did, days) => service.deviceHistory(did, days),
         energyHistory: (_, days) => service.energyHistory(days),
@@ -717,29 +758,32 @@ if (!app.requestSingleInstanceLock()) {
           return s;
         },
         async backup({ window }) {
+          const scope = operationScope(service.snapshot, service.scopeGeneration);
           const result = await dialog.showSaveDialog(main ?? window, {
             title: '导出配置备份',
             defaultPath: 'MiHome-Windows-settings.json',
             filters: [{ name: '配置文件', extensions: ['json'] }],
           });
           if (result.canceled || !result.filePath) return false;
-          await writeFile(
+          if (window.isDestroyed() || window.webContents.isDestroyed()) return false;
+          checkScope(scope);
+          await writeSettingsBackupFile(
             result.filePath,
-            JSON.stringify(createSettingsBackup(service.snapshot.settings), null, 2),
+            createSettingsBackup(service.snapshot.settings),
           );
           return true;
         },
-        async restore({ window }) {
-          const scope = orderScope(service.snapshot);
+        async restore({ window }, scope) {
+          checkScope(scope);
           const result = await dialog.showOpenDialog(main ?? window, {
             title: '恢复配置备份',
             properties: ['openFile'],
             filters: [{ name: '配置文件', extensions: ['json'] }],
           });
           if (result.canceled || !result.filePaths[0]) return null;
+          if (window.isDestroyed() || window.webContents.isDestroyed()) return null;
           const backup = await readSettingsBackupFile(result.filePaths[0]);
-          if (scope !== orderScope(service.snapshot))
-            throw new Error('账号或家庭已切换，请重新选择备份。');
+          checkScope(scope);
           const s = await service.restoreSettings(
             parseSettingsBackup(backup),
             settingsBackupAccount(backup),
@@ -775,19 +819,7 @@ if (!app.requestSingleInstanceLock()) {
           },
         ]),
       );
-      let auth: AuthSession | undefined;
-      try {
-        const bytes = await store.bytes('session.bin');
-        if (bytes?.length && credentialEncryptionAvailable())
-          auth = JSON.parse(safeStorage.decryptString(bytes));
-      } catch {}
-      if (auth) {
-        try {
-          await accountVault.remember(auth);
-        } catch {
-          service.notice('多账号保存失败', '当前登录仍可使用，账号库暂不可用或已满。', 'warning');
-        }
-      }
+      const auth = await readStartupSession(store, accountCipher);
       messagePoller = new MessageNotificationPoller({
         snapshot: () => service.snapshot,
         read: () => service.messages(),
@@ -795,12 +827,23 @@ if (!app.requestSingleInstanceLock()) {
           notificationEvents.messages(snapshot, messages).forEach(showSystemNotification);
         },
       });
-      messagePollTimer = setInterval(() => void messagePoller?.tick(), 1000);
+      messagePoller.start();
       deviceStateTimer = setInterval(() => {
         desktopRefresh.observeNetwork();
         void service.syncDeviceStates();
       }, 15_000);
       await service.init(auth);
+      if (
+        auth &&
+        service.snapshot.mode === 'live' &&
+        service.snapshot.account?.id === auth.userId
+      ) {
+        try {
+          await accountVault.remember(service.client.getSession() ?? auth);
+        } catch {
+          service.notice('多账号保存失败', '当前登录仍可使用，账号库暂不可用或已满。', 'warning');
+        }
+      }
       if (process.argv.includes('--demo')) await service.setDemo(true);
       dailyTaskScheduler = new DailyTaskScheduler({
         store,

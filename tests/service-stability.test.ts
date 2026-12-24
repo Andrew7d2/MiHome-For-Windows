@@ -11,6 +11,7 @@ import { projectDeviceState, successfulReadValues } from '../electron/device-sta
 import { createSettingsBackup, parseSettingsBackup } from '../electron/settings-backup';
 import { AutomaticSettingsBackups } from '../electron/automatic-settings-backups';
 import { defaultSettings } from '../shared/demo';
+import { operationScope } from '../shared/operation-scope';
 import type { Device, Snapshot } from '../shared/types';
 import type {
   AuthSession,
@@ -191,6 +192,21 @@ async function fixture(
   return { client, store, emitted, service };
 }
 
+test('confirmed control revalidates the original home even after switching back', async () => {
+  const { service, client } = await fixture();
+  const expected = operationScope(service.snapshot, service.scopeGeneration);
+  await service.selectHome('2');
+  await service.selectHome('1');
+  const writes = client.writes;
+  await assert.rejects(service.invokeAction('d1', 2, 1, [], undefined, expected), /重新确认/);
+  await assert.rejects(
+    service.runHomeAction('lights-off', undefined, undefined, expected),
+    /重新确认/,
+  );
+  await assert.rejects(service.startWasherDraft('d1', {}, expected), /重新确认/);
+  assert.equal(client.writes, writes);
+});
+
 test('automatic backup restores favorites, tray options and default home on the first sign-in of a new profile', async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'mihome-recovery-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -214,9 +230,9 @@ test('automatic backup restores favorites, tray options and default home on the 
     traySpeakerTargets: { [roomTwo]: 'speaker-b', [otherRoom]: 'other-account-speaker' },
     theme: 'dark',
   });
-  const files = await readdir(path.join(directory, accountId));
+  const files = await readdir(directory);
   const documents = await Promise.all(
-    files.map((name) => readFile(path.join(directory, accountId, name), 'utf8')),
+    files.map((name) => readFile(path.join(directory, name), 'utf8')),
   );
   assert.ok(documents.every((file) => !/other-account-|fixture-token|fixture-pass/.test(file)));
   const restored = new HomeService(
@@ -241,7 +257,7 @@ test('automatic backup restores favorites, tray options and default home on the 
   await restored.refresh({ automatic: true });
   assert.deepEqual(restored.snapshot.settings.favoriteIds, ['d1']);
   assert.deepEqual(restored.snapshot.settings.traySceneIds, { [roomOne]: ['scene-a'] });
-  assert.deepEqual(await readdir(path.join(directory, accountId)), files);
+  assert.deepEqual(await readdir(directory), files);
   await restored.activateAccount({ ...auth, userId: 'other' });
   assert.deepEqual(restored.snapshot.settings.favoriteIds, []);
   await assert.rejects(

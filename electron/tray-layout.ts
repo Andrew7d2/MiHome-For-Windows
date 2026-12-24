@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 坐标使用 Electron 逻辑像素，允许负值。 */
 export interface DesktopRectangle {
@@ -103,7 +104,7 @@ function taskbarEdge(
 
 export function trayLayout(options: TrayLayoutOptions): DesktopRectangle {
   const displays = options.displays.filter((display) => valid(display.bounds));
-  if (!displays.length) throw new Error('没有可用的显示器工作区');
+  if (!displays.length) throw new UserVisibleError('没有可用的显示器工作区');
   const actual = valid(options.trayBounds) ? center(options.trayBounds) : undefined;
   const location =
     actual ?? (pointValid(options.cursor) ? options.cursor : center(displays[0].bounds));

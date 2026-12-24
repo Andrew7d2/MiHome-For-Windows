@@ -1,4 +1,5 @@
 import { canEditProperty } from './control-policy';
+import { UserVisibleError, errorMessage, safeUserMessage } from './errors';
 import type { ActionView, Device, PropertyView } from './types';
 
 const knownCamera = (device: Device) =>
@@ -96,18 +97,8 @@ export function cameraPropertyView(device: Device, property: PropertyView): Prop
 
 const defaultCameraError = '请确认摄像头已开启，网络正常后重试。';
 
-export function cameraErrorMessage(cause?: unknown): string {
-  const raw = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
-  const message = raw
-    .replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
-    .replace(/^(?:Error|ProtocolError):\s*/, '')
-    .trim();
-  const text = message.replace(/MiHome-Windows|Windows|Wi-Fi|App/g, '');
-  if (
-    message.length <= 160 &&
-    /[\u3400-\u9fff]/.test(text) &&
-    /^[\u3400-\u9fff\d ，。、：；！？（）“”「」《》·…—%-]+$/.test(text)
-  )
-    return message;
-  return defaultCameraError;
+export function cameraErrorMessage(cause?: unknown, fromBridge = false): string {
+  if (!(cause instanceof UserVisibleError) && !fromBridge) return defaultCameraError;
+  const message = errorMessage(cause, defaultCameraError);
+  return message.length > 160 ? defaultCameraError : safeUserMessage(message, defaultCameraError);
 }

@@ -1,3 +1,4 @@
+import { UserVisibleError } from './errors';
 import type { Device, PropertyView } from './types';
 import { switchValues } from './device-ui';
 import {
@@ -30,11 +31,12 @@ export type ScheduledTask =
 export const MAX_DAILY_TASKS = 100;
 export function validateDailyTasks(raw: unknown): ScheduledTask[] {
   if (raw === undefined) return [];
-  if (!Array.isArray(raw) || raw.length > MAX_DAILY_TASKS) throw new Error('每日定时任务格式无效');
+  if (!Array.isArray(raw) || raw.length > MAX_DAILY_TASKS)
+    throw new UserVisibleError('每日定时任务格式无效');
   const ids = new Set<string>();
   return raw.map((value) => {
     if (!value || typeof value !== 'object' || Array.isArray(value))
-      throw new Error('每日定时任务格式无效');
+      throw new UserVisibleError('每日定时任务格式无效');
     const task = value as Record<string, unknown>;
     const text = (key: string, max = 200) => {
       const value = task[key];
@@ -44,14 +46,14 @@ export function validateDailyTasks(raw: unknown): ScheduledTask[] {
         value.length > max ||
         /[\u0000-\u001f\u007f]/.test(value)
       )
-        throw new Error('每日定时任务标识无效');
+        throw new UserVisibleError('每日定时任务标识无效');
       return value;
     };
     const id = text('id', 100),
       accountId = text('accountId'),
       homeId = text('homeId');
     const identity = JSON.stringify([accountId, id]);
-    if (ids.has(identity)) throw new Error('每日定时任务标识重复');
+    if (ids.has(identity)) throw new UserVisibleError('每日定时任务标识重复');
     ids.add(identity);
     if (
       typeof task.time !== 'string' ||
@@ -62,7 +64,7 @@ export function validateDailyTasks(raw: unknown): ScheduledTask[] {
       task.createdAt < 0 ||
       task.createdAt > 8_640_000_000_000_000
     )
-      throw new Error('每日定时任务时间或动作无效');
+      throw new UserVisibleError('每日定时任务时间或动作无效');
     const base: TaskBase = {
       id,
       accountId,
@@ -85,7 +87,7 @@ export function validateDailyTasks(raw: unknown): ScheduledTask[] {
       Number(task.piid) < 1 ||
       Number(task.piid) > 65535
     )
-      throw new Error('定时任务动作无效');
+      throw new UserVisibleError('定时任务动作无效');
     return {
       ...base,
       did: text('did'),

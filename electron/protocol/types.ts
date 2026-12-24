@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { UserVisibleError } from '../../shared/errors';
 /* 凭据仅限主进程，禁止传入 IPC。 */
 export interface AuthSession {
   userId: string;
@@ -145,7 +146,7 @@ export interface EventHistoryPage {
 export type QrBegin =
   { status: 'waiting'; loginUrl: string; expiresAt: number } | { status: 'authenticated' };
 export type QrPoll = { status: 'waiting' | 'authenticated' | 'expired' };
-export class ProtocolError extends Error {
+export class ProtocolError extends UserVisibleError {
   constructor(
     message: string,
     public readonly kind:

@@ -166,7 +166,20 @@ try {
     },
     'night scene turned off the lights',
   );
+  const beforeDemoReset = await snapshot();
   await page.evaluate(() => window.mihome.setDemo(true));
+  await assert.rejects(
+    page.evaluate(
+      (scope) => window.mihome.runHomeAction('lights-off', undefined, scope),
+      JSON.stringify([
+        beforeDemoReset.mode,
+        beforeDemoReset.account?.id,
+        beforeDemoReset.homeId,
+        beforeDemoReset.scopeGeneration,
+      ]),
+    ),
+    /重新确认/,
+  );
   await navigate('设备');
   await page.getByPlaceholder('搜索设备名称、型号或房间').fill('洗衣机');
   await page

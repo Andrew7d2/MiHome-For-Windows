@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { validateSession, type AuthSession } from './protocol';
@@ -31,15 +32,16 @@ function accountId(value: unknown): string {
     value.trim() !== value ||
     /[\x00-\x1f\x7f]/.test(value)
   )
-    throw new Error('账号标识无效');
+    throw new UserVisibleError('账号标识无效');
   return value;
 }
 
 function sessionValue(value: unknown): AuthSession {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(INVALID);
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new UserVisibleError(INVALID);
   const r = value as Record<string, unknown>;
   for (const v of Object.values(r))
-    if (typeof v === 'string' && v.length > 16_384) throw new Error(INVALID);
+    if (typeof v === 'string' && v.length > 16_384) throw new UserVisibleError(INVALID);
   try {
     const session = validateSession(value);
     accountId(session.userId);
@@ -49,10 +51,23 @@ function sessionValue(value: unknown): AuthSession {
       !Number.isSafeInteger(session.saveTime) ||
       session.saveTime < 0
     )
-      throw new Error(INVALID);
+      throw new UserVisibleError(INVALID);
     return session;
   } catch {
-    throw new Error(INVALID);
+    throw new UserVisibleError(INVALID);
+  }
+}
+
+export async function readStartupSession(
+  store: Pick<Store, 'bytes'>,
+  cipher: AccountCipher,
+): Promise<AuthSession | undefined> {
+  const bytes = await store.bytes('session.bin');
+  if (!bytes?.length || !cipher.available()) return undefined;
+  try {
+    return sessionValue(JSON.parse(cipher.decrypt(bytes)));
+  } catch {
+    return undefined;
   }
 }
 
@@ -83,14 +98,14 @@ export class AccountVault {
       bytes = await readFile(path.join(this.store.directory, FILE));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw new Error('无法读取已保存的账号会话，原文件已保留，请检查文件权限。');
+      throw new UserVisibleError('无法读取已保存的账号会话，原文件已保留，请检查文件权限。');
     }
-    if (!this.cipher.available()) throw new Error(UNAVAILABLE);
-    if (!bytes.length || bytes.length > MAX_FILE_BYTES) throw new Error(INVALID);
+    if (!this.cipher.available()) throw new UserVisibleError(UNAVAILABLE);
+    if (!bytes.length || bytes.length > MAX_FILE_BYTES) throw new UserVisibleError(INVALID);
     try {
       const plaintext = this.cipher.decrypt(bytes);
       if (typeof plaintext !== 'string' || Buffer.byteLength(plaintext) > MAX_PLAINTEXT_BYTES)
-        throw new Error(INVALID);
+        throw new UserVisibleError(INVALID);
       const raw = JSON.parse(plaintext) as Record<string, unknown>;
       if (
         !raw ||
@@ -98,10 +113,11 @@ export class AccountVault {
         !Array.isArray(raw.accounts) ||
         raw.accounts.length > MAX_ACCOUNTS
       )
-        throw new Error(INVALID);
+        throw new UserVisibleError(INVALID);
       const seen = new Set<string>();
       return raw.accounts.map((value: unknown) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(INVALID);
+        if (!value || typeof value !== 'object' || Array.isArray(value))
+          throw new UserVisibleError(INVALID);
         const r = value as Record<string, unknown>;
         const id = accountId(r.id);
         const session = sessionValue(r.session);
@@ -116,31 +132,32 @@ export class AccountVault {
           !Number.isSafeInteger(r.lastUsed) ||
           r.lastUsed < 0
         )
-          throw new Error(INVALID);
+          throw new UserVisibleError(INVALID);
         seen.add(id);
         return { id, name: r.name, lastUsed: r.lastUsed, session };
       });
     } catch {
-      throw new Error(INVALID);
+      throw new UserVisibleError(INVALID);
     }
   }
 
   private async persist(accounts: SavedSession[]): Promise<void> {
-    if (!this.cipher.available()) throw new Error(UNAVAILABLE);
+    if (!this.cipher.available()) throw new UserVisibleError(UNAVAILABLE);
     const plaintext = JSON.stringify({ version: 1, accounts });
-    if (Buffer.byteLength(plaintext) > MAX_PLAINTEXT_BYTES) throw new Error('保存的账号信息过大');
+    if (Buffer.byteLength(plaintext) > MAX_PLAINTEXT_BYTES)
+      throw new UserVisibleError('保存的账号信息过大');
     let encrypted: Buffer;
     try {
       encrypted = this.cipher.encrypt(plaintext);
     } catch {
-      throw new Error('系统凭据加密失败，原账号会话已保留，请稍后重试。');
+      throw new UserVisibleError('系统凭据加密失败，原账号会话已保留，请稍后重试。');
     }
     if (!Buffer.isBuffer(encrypted) || !encrypted.length || encrypted.length > MAX_FILE_BYTES)
-      throw new Error('系统凭据加密失败，原账号会话已保留，请稍后重试。');
+      throw new UserVisibleError('系统凭据加密失败，原账号会话已保留，请稍后重试。');
     try {
       await this.store.atomic(FILE, encrypted);
     } catch {
-      throw new Error('账号会话保存失败，原账号会话已保留，请稍后重试。');
+      throw new UserVisibleError('账号会话保存失败，原账号会话已保留，请稍后重试。');
     }
   }
 
@@ -152,15 +169,16 @@ export class AccountVault {
     );
   }
 
-  remember(value: AuthSession, name?: string): Promise<void> {
+  remember(value: AuthSession, name?: string, activated = true): Promise<void> {
     return this.sequence(async () => {
-      if (!this.cipher.available()) throw new Error(UNAVAILABLE);
+      if (!this.cipher.available()) throw new UserVisibleError(UNAVAILABLE);
       const session = sessionValue(value);
-      if (session.expireTime <= this.now()) throw new Error('账号会话已过期，请重新扫码登录。');
+      if (session.expireTime <= this.now())
+        throw new UserVisibleError('账号会话已过期，请重新扫码登录。');
       const accounts = await this.load();
       const old = accounts.find((entry) => entry.id === session.userId);
       if (!old && accounts.length >= MAX_ACCOUNTS)
-        throw new Error('最多保存 8 个账号，请先移除一个已保存的账号。');
+        throw new UserVisibleError('最多保存 8 个账号，请先移除一个已保存的账号。');
       const cleanName = name
         ?.replace(/[\x00-\x1f\x7f]/g, ' ')
         .trim()
@@ -168,7 +186,7 @@ export class AccountVault {
       const entry: SavedSession = {
         id: session.userId,
         name: cleanName || old?.name || `小米账号 ${session.userId}`.slice(0, 200),
-        lastUsed: this.now(),
+        lastUsed: activated ? this.now() : (old?.lastUsed ?? 0),
         session,
       };
       await this.persist(
@@ -184,10 +202,20 @@ export class AccountVault {
       const entry = accounts.find((item) => item.id === id);
       if (!entry) return undefined;
       if (entry.session.expireTime <= this.now() && !entry.session.passToken)
-        throw new Error('此账号的登录已过期，请重新扫码登录。');
-      entry.lastUsed = this.now();
-      await this.persist(accounts);
+        throw new UserVisibleError('此账号的登录已过期，请重新扫码登录。');
       return structuredClone(entry.session);
+    });
+  }
+
+  markUsed(id: string): Promise<void> {
+    return this.sequence(async () => {
+      accountId(id);
+      const accounts = await this.load();
+      const entry = accounts.find((item) => item.id === id);
+      if (entry) {
+        entry.lastUsed = this.now();
+        await this.persist(accounts);
+      }
     });
   }
 

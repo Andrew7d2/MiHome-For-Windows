@@ -4,9 +4,9 @@ $ErrorActionPreference = 'Stop'
 $taskProject = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $taskVersion = 'v1.10.0'
 $taskSourceHash = '21066c897fd0c9bc855dd75b34ca46c7693c0fe41bdcf142a647085651605fd5'
-$taskExecutableHash = '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b'
+$taskExecutableHash = 'adc250d5d3ac995cc6ee1e9c8216ca40486831e97e37c2b706dcc563d781ba0a'
 $taskGo = (Get-Command $GoPath -ErrorAction Stop).Source
-if ((& $taskGo version) -ne 'go version go1.27.4 windows/amd64') { throw 'Use Go 1.27.4 for Windows amd64 to reproduce the pinned runtime.' }
+if ((& $taskGo version) -ne 'go version go1.27.5 windows/amd64') { throw 'Use Go 1.27.5 for Windows amd64 to reproduce the pinned runtime.' }
 $taskTempDirectory = Join-Path ([IO.Path]::GetTempPath()) ('mihome-camera-runtime-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $taskTempDirectory | Out-Null
 $taskArchivePath = Join-Path $taskTempDirectory 'source.zip'

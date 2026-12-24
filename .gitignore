@@ -38,6 +38,7 @@ account-sessions.bin
 /scenes-*.json
 /devices-*.json
 settings-backups/
+/Backup/
 user-data/
 userData/
 profiles/

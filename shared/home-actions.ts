@@ -1,3 +1,4 @@
+import { UserVisibleError } from './errors';
 import { meterReading } from './meter';
 import { ENERGY_MODELS } from './energy-sources';
 import type { Device, PropertyView } from './types';
@@ -76,10 +77,10 @@ export function homePowerProperties(device: Device, action: HomeAction): Propert
 /* 全局快捷键必须包含修饰键。 */
 export function acceleratorKey(raw: unknown, allowEmpty = false): string {
   if (raw === '' && allowEmpty) return '';
-  if (typeof raw !== 'string' || raw.length > 100) throw new Error('快捷键格式无效');
+  if (typeof raw !== 'string' || raw.length > 100) throw new UserVisibleError('快捷键格式无效');
   const parts = raw.split('+').map((part) => part.trim());
   if (parts.length < 2 || parts.some((part) => !part))
-    throw new Error('请使用 Ctrl+Alt+L 等组合快捷键');
+    throw new UserVisibleError('请使用 Ctrl+Alt+L 等组合快捷键');
   const modifiers: Record<string, string> = {
     ctrl: 'ctrl',
     control: 'ctrl',
@@ -100,14 +101,14 @@ export function acceleratorKey(raw: unknown, allowEmpty = false): string {
     new Set(prefix).size !== prefix.length ||
     !prefix.some((part) => part !== 'shift')
   )
-    throw new Error('快捷键至少包含 Ctrl、Alt 或 Win，且修饰键不能重复');
+    throw new UserVisibleError('快捷键至少包含 Ctrl、Alt 或 Win，且修饰键不能重复');
   const key = parts.at(-1)!;
   if (
     !/^(?:[a-z0-9]|f(?:[1-9]|1\d|2[0-4])|space|tab|enter|return|escape|esc|backspace|delete|insert|home|end|pageup|pagedown|up|down|left|right)$/i.test(
       key,
     )
   )
-    throw new Error('快捷键按键不支持');
+    throw new UserVisibleError('快捷键按键不支持');
   const normalized = /^(return)$/i.test(key)
     ? 'enter'
     : /^(escape|esc)$/i.test(key)
@@ -121,7 +122,7 @@ export function validateHomeActionShortcuts(
   trayShortcut: string,
 ): Record<string, HomeActionShortcut | HomeActionShortcut[]> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > 500)
-    throw new Error('整屋快捷动作设置无效');
+    throw new UserVisibleError('整屋快捷动作设置无效');
   const tray = acceleratorKey(trayShortcut, true);
   return Object.fromEntries(
     Object.entries(raw).map(([scope, value]) => {
@@ -132,26 +133,27 @@ export function validateHomeActionShortcuts(
         !value ||
         typeof value !== 'object'
       )
-        throw new Error('整屋快捷动作设置无效');
+        throw new UserVisibleError('整屋快捷动作设置无效');
       const entries = Array.isArray(value) ? value : [value];
-      if (entries.length > MAX_HOME_SHORTCUTS) throw new Error('每个家庭最多配置 50 个快捷动作');
+      if (entries.length > MAX_HOME_SHORTCUTS)
+        throw new UserVisibleError('每个家庭最多配置 50 个快捷动作');
       const used = new Set<string>();
       const validated = entries.map((entry) => {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry))
-          throw new Error('整屋快捷动作设置无效');
+          throw new UserVisibleError('整屋快捷动作设置无效');
         const item = entry as Record<string, unknown>,
           shortcut = typeof item.shortcut === 'string' ? item.shortcut.trim() : '';
         const key = acceleratorKey(shortcut, true);
-        if (key && key === tray) throw new Error('整屋动作快捷键不能与托盘快捷键相同');
-        if (key && used.has(key)) throw new Error('同一家庭的动作快捷键不能重复');
+        if (key && key === tray) throw new UserVisibleError('整屋动作快捷键不能与托盘快捷键相同');
+        if (key && used.has(key)) throw new UserVisibleError('同一家庭的动作快捷键不能重复');
         if (key) used.add(key);
         if (typeof item.action !== 'string' || !Object.hasOwn(HOME_ACTIONS, item.action))
-          throw new Error('整屋快捷动作无效');
+          throw new UserVisibleError('整屋快捷动作无效');
         if (
           item.action === 'scene' &&
           (typeof item.sceneId !== 'string' || !item.sceneId || item.sceneId.length > 200)
         )
-          throw new Error('请选择要执行的米家场景');
+          throw new UserVisibleError('请选择要执行的米家场景');
         return {
           shortcut,
           action: item.action,

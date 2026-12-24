@@ -1,3 +1,4 @@
+import { UserVisibleError } from './errors';
 export type SpeakerPlayMode = 'single' | 'list' | 'shuffle';
 export const speakerModes: { value: SpeakerPlayMode; label: string; code: number }[] = [
   { value: 'list', label: '列表循环', code: 1 },
@@ -52,11 +53,11 @@ export function validateSpeakerSelection(value: SpeakerSelection): void {
     value.index < 0 ||
     value.index > 10000
   )
-    throw new Error('歌曲选择无效，请刷新列表后重试。');
+    throw new UserVisibleError('歌曲选择无效，请刷新列表后重试。');
 }
 export function speakerModeCode(mode: SpeakerPlayMode): number {
   const selected = speakerModes.find((item) => item.value === mode);
-  if (!selected) throw new Error('播放模式无效。');
+  if (!selected) throw new UserVisibleError('播放模式无效。');
   return selected.code;
 }
 export function speakerMode(code: unknown): SpeakerPlayMode | null {
@@ -70,5 +71,5 @@ export function validateSpeakerSeek(position: number, trackId: string): void {
     typeof trackId !== 'string' ||
     !/^[a-z\d_.:-]{1,200}$/i.test(trackId)
   )
-    throw new Error('播放进度无效，请刷新当前歌曲后重试。');
+    throw new UserVisibleError('播放进度无效，请刷新当前歌曲后重试。');
 }

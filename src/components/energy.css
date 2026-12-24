@@ -449,3 +449,102 @@
     padding-right: 4px;
   }
 }
+.energy-periods-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.energy-period-stat {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border, #dce5e4);
+  border-radius: 14px;
+  background: var(--panel, transparent);
+}
+.energy-period-stat dt {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.energy-period-stat dd {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 0;
+}
+.energy-period-stat strong {
+  font-size: 21px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.energy-period-stat small {
+  opacity: 0.75;
+}
+.energy-period-forecast dd {
+  line-height: 1.6;
+}
+.energy-periods-panel details {
+  border: 1px solid var(--border, #dce5e4);
+  border-radius: 12px;
+  margin: 10px 0;
+  overflow: hidden;
+}
+.energy-periods-panel details summary {
+  cursor: pointer;
+  padding: 13px 16px;
+  font-weight: 600;
+}
+.energy-periods-panel details[open] summary {
+  border-bottom: 1px solid var(--border, #dce5e4);
+}
+.energy-periods-panel details table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.energy-periods-panel details :is(th, td) {
+  padding: 9px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--border, #dce5e4);
+}
+.energy-periods-panel details :is(ol, ul, p) {
+  margin: 14px 16px;
+}
+.energy-budget-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  padding-top: 16px;
+}
+.energy-budget-editor label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  font-size: 13px;
+}
+.energy-budget-editor input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 39px;
+  border: 1px solid var(--border, #dce5e4);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.energy-budget-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 39px;
+}
+@media (max-width: 760px) {
+  .energy-budget-editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .energy-budget-actions {
+    grid-column: 1 / -1;
+  }
+}

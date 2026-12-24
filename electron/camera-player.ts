@@ -1,6 +1,8 @@
+import { UserVisibleError } from '../shared/errors';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createReadStream } from 'node:fs';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
-import { mkdtemp, readFile, unlink, rmdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, unlink, rmdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -9,7 +11,7 @@ import { cameraPort, cameraRequest } from './camera-transport';
 import { openCameraTunnel, type CameraTunnel } from './camera-tunnel';
 
 export const CAMERA_RUNTIME_SHA256 =
-  '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b';
+  'adc250d5d3ac995cc6ee1e9c8216ca40486831e97e37c2b706dcc563d781ba0a';
 
 interface Playback {
   id: string;
@@ -87,9 +89,9 @@ export class CameraPlayer {
       !['primary', 'secondary'].includes(lens) ||
       (homeId !== undefined && (typeof homeId !== 'string' || homeId.length > 128))
     )
-      throw new Error('摄像头请求无效。');
+      throw new UserVisibleError('摄像头请求无效。');
     const key = `${owner}:${did}:${lens}`;
-    if (this.stopped) throw new Error('观看已取消。');
+    if (this.stopped) throw new UserVisibleError('观看已取消。');
     const previous = this.cancel(owner, did, lens);
     const ticket = Symbol();
     this.pending.set(key, ticket);
@@ -98,15 +100,15 @@ export class CameraPlayer {
       this.pending.get(key) === ticket && scope === this.scope() && this.visible(owner);
     try {
       await previous;
-      if (!current()) throw new Error('观看已取消。');
+      if (!current()) throw new UserVisibleError('观看已取消。');
       if (
         [...this.sessions.values()].some(
           (s) => s.owner !== owner && s.did === did && s.lens === lens && s.scope === scope,
         )
       )
-        throw new Error('此镜头正在另一个窗口播放，请先停止该画面。');
+        throw new UserVisibleError('此镜头正在另一个窗口播放，请先停止该画面。');
       if ([...this.sessions.values()].filter((s) => s.owner === owner).length >= 4)
-        throw new Error('最多同时观看四个画面，请先停止一个画面。');
+        throw new UserVisibleError('最多同时观看四个画面，请先停止一个画面。');
       const session: Playback = {
         id: randomUUID(),
         owner,
@@ -119,12 +121,12 @@ export class CameraPlayer {
       this.sessions.set(session.id, session);
       try {
         const source = await this.source(did, quality, lens, homeId);
-        if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
+        if (!current() || session.abort.signal.aborted) throw new UserVisibleError('观看已取消。');
         const [stream, decoder] = await Promise.all([
           this.connectSource(session, source, current),
           this.launch(session),
         ]);
-        if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
+        if (!current() || session.abort.signal.aborted) throw new UserVisibleError('观看已取消。');
         const query = new URLSearchParams({ name: 'live', src: stream });
         const response = await cameraRequest(
           decoder.port,
@@ -135,10 +137,11 @@ export class CameraPlayer {
           'PATCH',
         );
         await response.body?.cancel();
-        if (!response.ok) throw new Error('视频连接暂时无法建立，请重试。');
+        if (!response.ok) throw new UserVisibleError('视频连接暂时无法建立，请重试。');
         session.port = decoder.port;
         session.authorization = decoder.authorization;
-        if (!current() || !this.sessions.has(session.id)) throw new Error('观看已取消。');
+        if (!current() || !this.sessions.has(session.id))
+          throw new UserVisibleError('观看已取消。');
         return {
           id: session.id,
           url: `mihome-camera://stream/${session.id}/video.mp4`,
@@ -148,9 +151,9 @@ export class CameraPlayer {
         };
       } catch (error) {
         await this.stop(session.id, owner);
-        if (!current()) throw new Error('观看已取消。');
-        if (error instanceof Error && /^[\u3400-\u9fff]/.test(error.message)) throw error;
-        throw new Error('视频连接失败，请确认摄像头在线后重试。');
+        if (!current()) throw new UserVisibleError('观看已取消。');
+        if (error instanceof UserVisibleError) throw error;
+        throw new UserVisibleError('视频连接失败，请确认摄像头在线后重试。');
       }
     } finally {
       if (this.pending.get(key) === ticket) this.pending.delete(key);
@@ -161,7 +164,7 @@ export class CameraPlayer {
     const url = new URL(source);
     if (url.protocol !== 'xiaomi:') return source;
     if (url.searchParams.get('local') !== '0') await this.prepareNetwork();
-    if (!current() || session.abort.signal.aborted) throw new Error('观看已取消。');
+    if (!current() || session.abort.signal.aborted) throw new UserVisibleError('观看已取消。');
     if (url.searchParams.get('vendor') !== 'cs2') return source;
     const tunnel = await openCameraTunnel(source, session.abort.signal, () =>
       [...this.sessions.values()].some(
@@ -174,7 +177,7 @@ export class CameraPlayer {
     );
     if (!current() || session.abort.signal.aborted) {
       tunnel.close();
-      throw new Error('观看已取消。');
+      throw new UserVisibleError('观看已取消。');
     }
     session.tunnel = tunnel;
     void tunnel.closed.then(() => this.stop(session.id, session.owner));
@@ -182,9 +185,17 @@ export class CameraPlayer {
   }
 
   private async launch(session: Playback) {
-    const bytes = await readFile(this.executable);
-    if (createHash('sha256').update(bytes).digest('hex') !== CAMERA_RUNTIME_SHA256)
-      throw new Error('视频组件不完整，请重新安装应用。');
+    const digest = createHash('sha256');
+    const stream = createReadStream(this.executable, { signal: session.abort.signal });
+    const closed = new Promise<void>((resolve) => stream.once('close', resolve));
+    try {
+      for await (const chunk of stream) digest.update(chunk);
+    } finally {
+      stream.destroy();
+      await closed;
+    }
+    if (digest.digest('hex') !== CAMERA_RUNTIME_SHA256)
+      throw new UserVisibleError('视频组件不完整，请重新安装应用。');
     const password = randomBytes(32).toString('base64url');
     const directory = await mkdtemp(path.join(os.tmpdir(), 'mihome-camera-'));
     const configFile = path.join(directory, 'player.json');
@@ -208,7 +219,7 @@ export class CameraPlayer {
         }),
         { mode: 0o600 },
       );
-      if (session.abort.signal.aborted) throw new Error('观看已取消。');
+      if (session.abort.signal.aborted) throw new UserVisibleError('观看已取消。');
       const child = spawn(this.executable, ['-config', configFile], {
         windowsHide: true,
         stdio: 'ignore',
@@ -255,7 +266,7 @@ export class CameraPlayer {
       !/^[A-Za-z0-9._:-]{1,128}$/.test(did) ||
       (lens !== undefined && !['primary', 'secondary'].includes(lens))
     )
-      throw new Error('摄像头请求无效。');
+      throw new UserVisibleError('摄像头请求无效。');
     for (const value of lens ? [lens] : ['primary', 'secondary'])
       this.pending.delete(`${owner}:${did}:${value}`);
     await Promise.all(
@@ -267,7 +278,7 @@ export class CameraPlayer {
 
   async move(owner: number, id: string, direction: CameraDirection): Promise<void> {
     if (!['left', 'right', 'up', 'down', 'stop', 'home'].includes(direction))
-      throw new Error('云台方向无效。');
+      throw new UserVisibleError('云台方向无效。');
     const session = this.sessions.get(id);
     if (
       !session ||
@@ -277,28 +288,28 @@ export class CameraPlayer {
       session.abort.signal.aborted
     ) {
       if (direction === 'stop') return;
-      throw new Error('请先打开摄像头画面。');
+      throw new UserVisibleError('请先打开摄像头画面。');
     }
     if (direction === 'home') {
       if (!this.returnHome || session.lens !== 'primary')
-        throw new Error('这台摄像头暂不支持返回米家保存的位置。');
-      if (session.returningHome) throw new Error('正在恢复米家保存的位置，请稍候。');
+        throw new UserVisibleError('这台摄像头暂不支持返回米家保存的位置。');
+      if (session.returningHome) throw new UserVisibleError('正在恢复米家保存的位置，请稍候。');
       session.returningHome = true;
       try {
         await session.tunnel?.move('stop');
         if (session.abort.signal.aborted || session.scope !== this.scope() || !this.visible(owner))
-          throw new Error('观看已取消。');
+          throw new UserVisibleError('观看已取消。');
         await this.returnHome(session.did, session.homeId, session.abort.signal);
         if (session.abort.signal.aborted || session.scope !== this.scope() || !this.visible(owner))
-          throw new Error('观看已取消。');
+          throw new UserVisibleError('观看已取消。');
       } finally {
         session.returningHome = false;
       }
       return;
     }
     if (session.returningHome && direction !== 'stop')
-      throw new Error('正在恢复米家保存的位置，请稍候。');
-    if (!session.tunnel) throw new Error('这台摄像头暂不支持云台控制。');
+      throw new UserVisibleError('正在恢复米家保存的位置，请稍候。');
+    if (!session.tunnel) throw new UserVisibleError('这台摄像头暂不支持云台控制。');
     await session.tunnel.move(direction);
   }
 

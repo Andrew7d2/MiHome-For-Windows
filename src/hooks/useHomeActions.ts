@@ -1,5 +1,13 @@
 import { errorMessage } from '../../shared/errors';
-import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
+import { operationScope } from '../../shared/operation-scope';
 import type {
   ActionView,
   Device,
@@ -34,7 +42,9 @@ export function useHomeActions({
   const pendingSecurityCamera = useRef<Device | null>(null);
   const securityRequest = useRef(0);
   const latestSnapshot = useRef(snapshot);
-  latestSnapshot.current = snapshot;
+  useLayoutEffect(() => {
+    latestSnapshot.current = snapshot;
+  }, [snapshot]);
   type CameraVisit = {
     mode: Snapshot['mode'];
     account: string;
@@ -85,10 +95,19 @@ export function useHomeActions({
     }
   };
 
-  const [confirm, setConfirm] = useState<Confirmation | null>(null);
+  const scope = operationScope(snapshot);
+  const [pendingConfirm, setPendingConfirm] = useState<(Confirmation & { scope: string }) | null>(
+    null,
+  );
+  const confirm = pendingConfirm?.scope === scope ? pendingConfirm : null;
+  const setConfirm = (value: Confirmation | null) =>
+    setPendingConfirm(value && { ...value, scope });
   const [confirmationError, setConfirmationError] = useState('');
   const submittingConfirmation = useRef(false);
 
+  useLayoutEffect(() => {
+    setPendingConfirm((value) => (value?.scope === scope ? value : null));
+  }, [scope]);
   useEffect(() => setConfirmationError(''), [confirm]);
   useEffect(() => {
     setSelectedDevice((current) =>
@@ -119,7 +138,7 @@ export function useHomeActions({
 
   const enterDemo = () => {
     const action = async () => {
-      setSnapshot(await bridge.setDemo(true));
+      setSnapshot(await bridge.setDemo(true, scope));
       setToast('已进入演示模式，所有数据与操作均为模拟');
     };
     if (snapshot?.mode === 'live')
@@ -325,7 +344,14 @@ export function useHomeActions({
       title: a.description || a.name,
       body: `将在「${d.name}」执行此操作。${snapshot?.mode === 'demo' ? '这是模拟操作。' : '执行后可能立即影响设备。'}${input.length ? ' 参数：' + input.map(String).join('、') : ''}`,
       action: async () => {
-        setSelectedDevice(await bridge.invokeAction(d.did, a.siid, a.aiid, input));
+        const device = latestSnapshot.current?.devices.find((item) => item.did === d.did);
+        if (
+          !device ||
+          device.model !== d.model ||
+          !device.actions.some((item) => item.siid === a.siid && item.aiid === a.aiid)
+        )
+          throw new Error('设备或操作已变化，请重新确认。');
+        setSelectedDevice(await bridge.invokeAction(d.did, a.siid, a.aiid, input, scope));
         if (!isSpeakerDevice(d)) setToast('动作已提交，设备结果请刷新核对');
       },
     });
@@ -353,9 +379,12 @@ export function useHomeActions({
   const requestScene = (scene: Scene) =>
     void submit('scene', () => bridge.runScene(scene.id), `「${scene.name}」已提交`);
   const requestSpeakerAction = (device: Device, action: ActionView, input: unknown[]) =>
-    void submit('speaker', () => bridge.invokeAction(device.did, action.siid, action.aiid, input));
+    void submit('speaker', () =>
+      bridge.invokeAction(device.did, action.siid, action.aiid, input, scope),
+    );
 
   const closeDetails = () => {
+    setPendingConfirm(null);
     deviceIntent.current++;
     const visit = cameraVisit.current;
     pendingSecurityCamera.current = null;
@@ -385,7 +414,13 @@ export function useHomeActions({
       title: `开始「${d.name}」洗涤`,
       body: `按当前洗涤计划设置模式与参数，核对后开始洗涤。${snapshot?.mode === 'demo' ? '这是模拟操作。' : '确认后会控制真实洗衣机，请先检查衣物与机盖。'}`,
       action: async () => {
-        setSelectedDevice(await bridge.startWasherDraft(d.did, draft));
+        if (
+          !latestSnapshot.current?.devices.some(
+            (device) => device.did === d.did && device.model === d.model,
+          )
+        )
+          throw new Error('设备已变化，请重新确认。');
+        setSelectedDevice(await bridge.startWasherDraft(d.did, draft, scope));
         setToast('洗涤开始指令已提交，运行状态请以设备为准');
       },
     });
@@ -406,7 +441,7 @@ export function useHomeActions({
         title: '断开米家账号',
         body: '断开后停止当前账号的设备控制，已保存的加密会话仍保留。可在账号页移除本机保存的账号。',
         action: async () => {
-          setSnapshot(await bridge.logout());
+          setSnapshot(await bridge.logout(scope));
           setToast('账号已断开');
         },
       }),
@@ -419,7 +454,7 @@ export function useHomeActions({
         title: '导入本地备份',
         body: '选择备份文件后，会替换当前本地设置。备份不会包含账号登录凭据。',
         action: async () => {
-          const s = await bridge.restore();
+          const s = await bridge.restore(scope);
           if (s) {
             setSnapshot(s);
             setToast('本地设置已恢复');
@@ -429,15 +464,23 @@ export function useHomeActions({
   };
   const requestTrayScene = requestScene;
   const executeConfirmation = () => {
-    if (!confirm || confirmationError || submittingConfirmation.current) return;
+    if (
+      !confirm ||
+      confirmationError ||
+      submittingConfirmation.current ||
+      confirm.scope !== operationScope(latestSnapshot.current)
+    )
+      return;
     submittingConfirmation.current = true;
     void perform(
       'confirm',
       async () => {
         await confirm.action();
-        setConfirm(null);
+        setPendingConfirm((value) => (value === confirm ? null : value));
       },
-      setConfirmationError,
+      (message) => {
+        if (confirm.scope === operationScope(latestSnapshot.current)) setConfirmationError(message);
+      },
     ).finally(() => {
       submittingConfirmation.current = false;
     });

@@ -6,6 +6,8 @@ export class MessageNotificationPoller {
   private nextAt = 0;
   private busy = false;
   private stopped = false;
+  private scheduled = false;
+  private timer?: ReturnType<typeof setTimeout>;
 
   constructor(
     private readonly options: {
@@ -19,6 +21,21 @@ export class MessageNotificationPoller {
   stop(): void {
     this.stopped = true;
     this.generation++;
+    clearTimeout(this.timer);
+  }
+
+  start(): void {
+    this.scheduled = true;
+    void this.tick();
+  }
+
+  private schedule(): void {
+    clearTimeout(this.timer);
+    if (this.scheduled && !this.stopped && this.scope && !this.busy)
+      this.timer = setTimeout(
+        () => void this.tick(),
+        Math.max(0, this.nextAt - (this.options.now?.() ?? Date.now())),
+      );
   }
 
   async tick(): Promise<void> {
@@ -29,7 +46,7 @@ export class MessageNotificationPoller {
       snapshot.account?.id &&
       snapshot.homeId &&
       snapshot.settings.systemNotifications !== false
-        ? JSON.stringify([snapshot.account.id, snapshot.homeId])
+        ? JSON.stringify([snapshot.account.id, snapshot.homeId, snapshot.scopeGeneration])
         : '';
     if (scope !== this.scope) {
       this.scope = scope;
@@ -37,7 +54,10 @@ export class MessageNotificationPoller {
       this.nextAt = 0;
     }
     const now = () => this.options.now?.() ?? Date.now();
-    if (!scope || this.busy || now() < this.nextAt) return;
+    if (!scope || this.busy || now() < this.nextAt) {
+      this.schedule();
+      return;
+    }
     const generation = this.generation;
     this.busy = true;
     this.nextAt = now() + 10_000;
@@ -51,6 +71,7 @@ export class MessageNotificationPoller {
       if (generation === this.generation) this.nextAt = now() + 60_000;
     } finally {
       this.busy = false;
+      this.schedule();
     }
   }
 }

@@ -1,3 +1,4 @@
+import { UserVisibleError } from './errors';
 import { HOME_ACTIONS, type HomeAction } from './home-actions';
 import { isPrimaryAction, isPrimaryControl, isReadOnlyAction } from './control-policy';
 import type { Device, PropertyView } from './types';
@@ -37,25 +38,25 @@ function automationId(value: unknown, max = 200): string {
     value.length > max ||
     /[\x00-\x1f\x7f]/.test(value)
   )
-    throw new Error('自动化名称或标识无效');
+    throw new UserVisibleError('自动化名称或标识无效');
   return value;
 }
 
 function integer(value: unknown, min: number, max: number): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max)
-    throw new Error('自动化数值无效');
+    throw new UserVisibleError('自动化数值无效');
   return value;
 }
 
 function automationObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('自动化格式无效');
+    throw new UserVisibleError('自动化格式无效');
   return value as Record<string, unknown>;
 }
 
 export function validateAutomationActions(raw: unknown): AutomationAction[] {
   if (!Array.isArray(raw) || !raw.length || raw.length > 12)
-    throw new Error('每条规则须配置 1–12 个动作');
+    throw new UserVisibleError('每条规则须配置 1–12 个动作');
   return raw.map((value) => {
     const action = automationObject(value);
     if (action.kind === 'scene') return { kind: 'scene', sceneId: automationId(action.sceneId) };
@@ -67,7 +68,7 @@ export function validateAutomationActions(raw: unknown): AutomationAction[] {
     )
       return { kind: 'home', action: action.action as Exclude<HomeAction, 'scene'> };
     if (action.kind !== 'action' && action.kind !== 'property')
-      throw new Error('自动化动作不受支持');
+      throw new UserVisibleError('自动化动作不受支持');
     const did = automationId(action.did),
       model = automationId(action.model),
       siid = integer(action.siid, 1, 65535);
@@ -77,7 +78,7 @@ export function validateAutomationActions(raw: unknown): AutomationAction[] {
       typeof action.value !== 'boolean' &&
       !(typeof action.value === 'number' && Number.isFinite(action.value))
     )
-      throw new Error('属性值无效');
+      throw new UserVisibleError('属性值无效');
     return {
       kind: 'property',
       did,
@@ -106,12 +107,13 @@ function validateTrigger(raw: unknown): WindowsTrigger {
     /^[^\\/:*?"<>|\x00-\x1f]{1,100}\.exe$/i.test(trigger.exe)
   )
     return { kind: trigger.kind, exe: trigger.exe.trim().toLowerCase() };
-  throw new Error('自动化触发条件无效');
+  throw new UserVisibleError('自动化触发条件无效');
 }
 
 export function validateWindowsRules(raw: unknown): WindowsRule[] {
   if (raw === undefined) return [];
-  if (!Array.isArray(raw) || raw.length > 100) throw new Error('Windows 自动化规则格式无效');
+  if (!Array.isArray(raw) || raw.length > 100)
+    throw new UserVisibleError('Windows 自动化规则格式无效');
   const ids = new Set<string>();
   return raw.map((value) => {
     const rule = automationObject(value);
@@ -120,7 +122,7 @@ export function validateWindowsRules(raw: unknown): WindowsRule[] {
       homeId = automationId(rule.homeId);
     const key = JSON.stringify([accountId, id]);
     if (ids.has(key) || typeof rule.enabled !== 'boolean')
-      throw new Error('自动化规则标识或状态无效');
+      throw new UserVisibleError('自动化规则标识或状态无效');
     ids.add(key);
     return {
       id,
@@ -145,7 +147,7 @@ export function validateTaskRepeat(value: unknown): TaskRepeat {
   }
   if (Array.isArray(r.days) && r.days.length && r.days.length <= 7)
     return { days: [...new Set(r.days.map((day) => integer(day, 0, 6)))].sort() };
-  throw new Error('任务重复日期无效');
+  throw new UserVisibleError('任务重复日期无效');
 }
 
 export function taskMatchesDay(repeat: TaskRepeat | undefined, date: Date, day: string): boolean {

@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { createHash } from 'node:crypto';
 import { validateDailyTasks, type ScheduledTask } from '../shared/daily-tasks';
 import { taskMatchesDay } from '../shared/automation';
@@ -35,7 +36,16 @@ interface Options {
   notify: (notice: DailyTaskNotice) => void;
   now?: () => number;
 }
-const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const hashCache = new Map<string, string>();
+const hash = (value: unknown) => {
+  const key = JSON.stringify(value);
+  const existing = hashCache.get(key);
+  if (existing !== undefined) return existing;
+  const digest = createHash('sha256').update(key).digest('hex');
+  hashCache.set(key, digest);
+  if (hashCache.size > 512) hashCache.delete(hashCache.keys().next().value!);
+  return digest;
+};
 const keyOf = (task: ScheduledTask) => hash([task.accountId, task.id]);
 const signature = (task: ScheduledTask) =>
   task.action === 'operations' || task.repeat
@@ -355,7 +365,7 @@ export class DailyTaskScheduler {
                 keyOf(value) === keyOf(task) && value.enabled && signature(value) === digest,
             )
         )
-          throw new Error('已错过执行时间或任务已变化，本次不会补执行。');
+          throw new UserVisibleError('已错过执行时间或任务已变化，本次不会补执行。');
       };
       this.executionQueue.push(() => {
         this.inFlight.add(controller);

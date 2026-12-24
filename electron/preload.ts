@@ -9,6 +9,19 @@ import {
   type IpcResult,
 } from '../shared/ipc';
 import { errorMessage } from '../shared/errors';
+import { operationScope } from '../shared/operation-scope';
+let publishedScope: string | undefined;
+let scopeRevision = -1;
+const observeScope = (frame: import('../shared/snapshot-sync').FullSnapshot) => {
+  if (frame.revision < scopeRevision) return;
+  scopeRevision = frame.revision;
+  publishedScope = operationScope(frame.snapshot);
+};
+const readSnapshot = async () => {
+  const frame = await invoke('bootstrap');
+  observeScope(frame);
+  return frame;
+};
 const invoke = async <M extends IpcMethod>(
   method: M,
   ...args: IpcArgs<M>
@@ -26,18 +39,19 @@ const bridge: Bridge = {
   dataFile: (operation, days) => invoke('dataFile', operation, days),
   diagnostics: (did) => invoke('diagnostics', did),
   exportDiagnostics: (did) => invoke('exportDiagnostics', did),
-  bootstrap: async () => (await invoke('bootstrap')).snapshot,
-  readSnapshot: () => invoke('bootstrap'),
+  bootstrap: async () => (await readSnapshot()).snapshot,
+  readSnapshot,
   refresh: () => invoke('refresh'),
   selectHome: (id) => invoke('selectHome', id),
-  setDemo: (enabled) => invoke('setDemo', enabled),
+  setDemo: (enabled, scope = publishedScope) => invoke('setDemo', enabled, scope),
   loginStart: () => invoke('loginStart'),
   loginPoll: (id) => invoke('loginPoll', id),
-  logout: () => invoke('logout'),
+  logout: (scope = publishedScope) => invoke('logout', scope),
   accounts: () => invoke('accounts'),
   switchAccount: (id) => invoke('switchAccount', id),
-  forgetAccount: (id) => invoke('forgetAccount', id),
-  runHomeAction: (action, sceneId) => invoke('runHomeAction', action, sceneId),
+  forgetAccount: (id, scope = publishedScope) => invoke('forgetAccount', id, scope),
+  runHomeAction: (action, sceneId, scope = publishedScope) =>
+    invoke('runHomeAction', action, sceneId, scope),
   getDevice: (did) => invoke('getDevice', did),
   deviceHistory: (did, days) => invoke('deviceHistory', did, days),
   speakerMusic: (did, listId, offset) => invoke('speakerMusic', did, listId, offset),
@@ -51,13 +65,15 @@ const bridge: Bridge = {
   stopCamera: (id) => invoke('stopCamera', id),
   configureCameraNetwork: (did, mode) => invoke('configureCameraNetwork', did, mode),
   setProperty: (request) => invoke('setProperty', request),
-  invokeAction: (did, siid, aiid, input) => invoke('invokeAction', did, siid, aiid, input),
-  startWasherDraft: (did, draft) => invoke('startWasherDraft', did, draft),
+  invokeAction: (did, siid, aiid, input, scope = publishedScope) =>
+    invoke('invokeAction', did, siid, aiid, input, scope),
+  startWasherDraft: (did, draft, scope = publishedScope) =>
+    invoke('startWasherDraft', did, draft, scope),
   runScene: (id) => invoke('runScene', id),
   sendVoice: (did, text) => invoke('sendVoice', did, text),
   saveSettings: (settings, base, scope) => invoke('saveSettings', settings, base, scope),
   backup: () => invoke('backup'),
-  restore: () => invoke('restore'),
+  restore: (scope = publishedScope) => invoke('restore', scope),
   history: (days) => invoke('history', days),
   energyHistory: (days) => invoke('energyHistory', days),
   messages: () => invoke('messages'),
@@ -85,7 +101,10 @@ const bridge: Bridge = {
     return () => ipcRenderer.removeListener('window-hidden', listener);
   },
   onSnapshotUpdate: (fn) => {
-    const listener = (_event: unknown, update: SnapshotUpdate) => fn(update);
+    const listener = (_event: unknown, update: SnapshotUpdate) => {
+      if (update.kind === 'full') observeScope(update);
+      fn(update);
+    };
     ipcRenderer.on(SNAPSHOT_UPDATE, listener);
     return () => ipcRenderer.removeListener(SNAPSHOT_UPDATE, listener);
   },

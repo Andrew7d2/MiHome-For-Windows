@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Device } from '../../shared/types';
 import { visiblePoll } from '../lib/visible-poll';
 
 export function useWasherSync(device: Device, disabled: boolean): number {
   const blocked = useRef(disabled);
-  blocked.current = disabled;
+  useLayoutEffect(() => {
+    blocked.current = disabled;
+  }, [disabled]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (device.kind !== 'washer') return;

@@ -4,6 +4,7 @@ import { ArrowLeft, LogOut, QrCode, Users, Trash2 } from 'lucide-react';
 import type { SavedAccount, Snapshot } from '../../shared/types';
 import { BrandIcon } from './BrandIcon';
 import { SectionHeading } from './ui';
+import { operationScope } from '../../shared/operation-scope';
 export function AccountPage({
   snapshot: s,
   busy,
@@ -20,7 +21,10 @@ export function AccountPage({
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
   const [pending, setPending] = useState(false);
   const [accountError, setAccountError] = useState('');
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [removeRequest, setRemoveRequest] = useState<{ id: string; scope: string } | null>(null);
+  const scope = operationScope(s);
+  const removing = removeRequest?.scope === scope ? removeRequest.id : null;
+  const setRemoving = (id: string | null) => setRemoveRequest(id ? { id, scope } : null);
   const listRequest = useRef(0);
   const mounted = useRef(true);
   const load = async () => {
@@ -50,8 +54,10 @@ export function AccountPage({
     setPending(true);
     setAccountError('');
     try {
-      if (remove) await bridge.forgetAccount(id);
-      else await bridge.switchAccount(id);
+      if (remove) {
+        if (removing !== id) return;
+        await bridge.forgetAccount(id, scope);
+      } else await bridge.switchAccount(id);
       if (mounted.current) {
         setRemoving(null);
         await load();

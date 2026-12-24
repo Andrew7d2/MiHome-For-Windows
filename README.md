@@ -27,7 +27,7 @@
 
 在设置中调整刷新间隔、通知、主题、电价和托盘行为。有改动时，页面底部会浮动显示保存和取消按钮。场景卡片右上方可切换是否在托盘显示。右上角铃铛打开消息侧边菜单。
 
-Windows 安装版登录后会自动把设置保存到 `<安装目录>\settings-backups\<小米账号 ID>\`。设置变化时写入新版本，每个账号保留最近 5 份。同一账号在缺少本机配置时登录，会自动恢复最近一份有效备份。也可以在「设置 → 备份与恢复」导入较早的版本。
+Windows 安装版在设置实际变更并保存成功后，将备份写入 `<安装目录>\Backup\`，文件名包含本地日期和时间。保留最新 9 份，并在可用时额外保留最近一份当天以前的版本。登录账号的备份仍按账号隔离恢复，旧版 `settings-backups` 目录继续可读。同一账号缺少本机配置时会恢复最近可用备份，也可在「设置 → 备份与恢复」手动导入。
 
 默认家庭按账号保存，电价、计费规则和收藏按账号及家庭保存。升级时旧偏好归入首次连接的账号与家庭，其他家庭使用独立设置。智能页可执行家庭快捷动作；设置页可绑定多组全局快捷键。“离开家”仅处理提供可靠电源控制的灯光、普通插座、空调和风扇，排除计量插座及指示灯。
 
@@ -41,13 +41,13 @@ Windows 安装版登录后会自动把设置保存到 `<安装目录>\settings-b
 
 ```powershell
 pnpm install --frozen-lockfile
-# Windows x64：安装 Go 1.27.4 后构建固定的安全修订视频组件。
+# Windows x64：安装 Go 1.27.5 后构建固定的安全修订视频组件。
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-camera-runtime.ps1
 pnpm build
 pnpm start
 ```
 
-Git 仓库不提交 `vendor/go2rtc/go2rtc.exe`，忽略此二进制是有意的。Windows x64 开发者需安装 Go 1.27.4，执行上述组件构建命令后再运行测试或打包；脚本校验上游源码 SHA256，以提交的 go.mod/go.sum 重建并核对二进制 SHA256，失败时保留已有组件。源码 ZIP 已包含校验过的组件，可直接使用。完整构建方式见 `vendor/go2rtc/BUILD.md`。GitHub Actions 同样安装固定 Go 版本并在组件缺失时重建，不依赖私人文件或预先提交的 EXE。
+Git 仓库不提交 `vendor/go2rtc/go2rtc.exe`，忽略此二进制是有意的。Windows x64 开发者需安装 Go 1.27.5，执行上述组件构建命令后再运行测试或打包；脚本校验上游源码 SHA256，以提交的 go.mod/go.sum 重建并核对二进制 SHA256，失败时保留已有组件。源码 ZIP 已包含校验过的组件，可直接使用。完整构建方式见 `vendor/go2rtc/BUILD.md`。GitHub Actions 同样安装固定 Go 版本并在组件缺失时重建，不依赖私人文件或预先提交的 EXE。
 
 `pnpm dev` 可单独启动前端开发预览，桌面程序读取最近一次构建结果。统一静态与逻辑检查使用 `pnpm verify`。安装 Inno Setup 后，`pnpm package:public` 将使用现有原创图标的 Windows x64 安装 EXE、完整源码 ZIP 和 SHA-256 清单写入 `release`。公开源码树的默认 `pnpm package` 使用同一构建配置。打包后可运行 `pnpm test:ui` 进行隔离演示数据的桌面回归。 [安装与构建说明](INSTALLER.md)
 

@@ -6,7 +6,14 @@ export class SnapshotWindows {
   private delivered = new WeakMap<BrowserWindow, number>();
 
   send(window: BrowserWindow | null, full: () => FullSnapshot, update?: SnapshotUpdate): void {
-    if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) return;
+    if (
+      !window ||
+      window.isDestroyed() ||
+      window.webContents.isDestroyed() ||
+      !window.isVisible() ||
+      window.isMinimized()
+    )
+      return;
     const last = this.delivered.get(window);
     const frame = update?.kind === 'patch' && update.from !== last ? full() : (update ?? full());
     if (last === frame.revision) return;

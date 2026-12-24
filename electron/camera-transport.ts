@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { execFile } from 'node:child_process';
 import { Agent, request } from 'node:http';
 import { connect, type Socket } from 'node:net';
@@ -7,7 +8,7 @@ import { promisify } from 'node:util';
 import path from 'node:path';
 
 const execute = promisify(execFile);
-const failure = () => new Error('无法确认视频组件连接，请重试。');
+const failure = () => new UserVisibleError('无法确认视频组件连接，请重试。');
 const validId = (value: number) => Number.isSafeInteger(value) && value > 0;
 
 interface CameraConnection {

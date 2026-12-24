@@ -73,6 +73,9 @@ test('encrypted account vault persists sessions but lists only safe metadata and
   assert.deepEqual(read, session());
   read.serviceToken = 'mutated';
   assert.equal((await restored.read('user-a'))?.serviceToken, session().serviceToken);
+  assert.equal((await restored.list())[0].lastUsed, now);
+  assert.deepEqual(await f.bytes(), bytes);
+  await restored.markUsed('user-a');
   assert.equal((await restored.list())[0].lastUsed, now + 5);
   await restored.remember(session('user-a', { serviceToken: 'refreshed-secret' }));
   assert.equal((await restored.list())[0].name, '小米账号甲');

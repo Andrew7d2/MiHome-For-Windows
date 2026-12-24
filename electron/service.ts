@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { securityCatalogue } from './security-catalogue';
 import { restoreSavedCameraPosition } from './camera-position';
 import { deviceDiagnostic } from '../shared/diagnostics';
@@ -9,7 +10,8 @@ import {
 import { automationActions, automationProperty, type AutomationAction } from '../shared/automation';
 import type { DailyTaskContext } from './daily-task-scheduler';
 import { selectSettings, captureSettings } from '../shared/scoped-settings';
-import { mergeSettingsDraft } from '../shared/settings-draft';
+import { mergeSettingsDraft, settingsEqual } from '../shared/settings-draft';
+import { assertOperationScope } from '../shared/operation-scope';
 import { mergeAccountSettings, type AutomaticSettingsBackups } from './automatic-settings-backups';
 import { demoSpeakerMusic } from '../shared/demo-speaker-music';
 import { deviceIconUrl } from '../shared/device-icon';
@@ -178,10 +180,10 @@ export class HomeService {
 
   private publish(): void {
     this.snapshot.settingsWarnings = this.settingsWarnings;
-    this.snapshot.settingsBackupWarning =
-      this.snapshot.mode === 'live' && this.snapshot.account
-        ? this.settingsBackupWarnings.get(this.snapshot.account.id)
-        : undefined;
+    this.snapshot.settingsBackupWarning = this.settingsBackupWarnings.get(
+      this.snapshot.mode === 'live' ? (this.snapshot.account?.id ?? '') : '',
+    );
+    this.snapshot.scopeGeneration = this.generation;
     const update = this.publications.publish(this.snapshot, this.generation);
     if (update) this.emit(this.snapshotFrame().snapshot, update);
   }
@@ -232,11 +234,11 @@ export class HomeService {
       !this.snapshot.account ||
       this.client.getSession()?.userId !== this.snapshot.account.id
     )
-      throw new Error('请先登录米家账号');
+      throw new UserVisibleError('请先登录米家账号');
   }
 
   private assertCurrent(generation: number, message = '家庭已切换，请重新打开设备'): void {
-    if (generation !== this.generation) throw new Error(message);
+    if (generation !== this.generation) throw new UserVisibleError(message);
   }
 
   private scope(): string {
@@ -244,7 +246,7 @@ export class HomeService {
   }
 
   async setDemo(enabled: boolean): Promise<Snapshot> {
-    if (typeof enabled !== 'boolean') throw new Error('模式无效');
+    if (typeof enabled !== 'boolean') throw new UserVisibleError('模式无效');
     this.generation++;
     this.sceneCache.clear();
     this.deviceCatalogueCache.clear();
@@ -359,7 +361,7 @@ export class HomeService {
 
   private assertLoginAttempt(generation: number, id: string): void {
     this.assertCurrent(generation, '登录已取消，请重新扫码');
-    if (id !== this.qrId) throw new Error('登录已取消，请重新扫码');
+    if (id !== this.qrId) throw new UserVisibleError('登录已取消，请重新扫码');
   }
 
   async loginPoll(id: string): Promise<LoginPollResult> {
@@ -374,11 +376,11 @@ export class HomeService {
   private async acceptLogin(): Promise<Snapshot> {
     const generation = this.generation;
     const session = this.client.getSession();
-    if (!session) throw new Error('登录会话不可用');
+    if (!session) throw new UserVisibleError('登录会话不可用');
     await this.saveAuth(session);
     this.assertCurrent(generation, '登录已取消，请重新扫码');
     if (this.client.getSession()?.userId !== session.userId)
-      throw new Error('登录已取消，请重新扫码');
+      throw new UserVisibleError('登录已取消，请重新扫码');
     const authenticatedGeneration = ++this.generation;
     this.sceneCache.clear();
     this.deviceCatalogueCache.clear();
@@ -403,7 +405,8 @@ export class HomeService {
   }
 
   async selectHome(id: string): Promise<Snapshot> {
-    if (!this.snapshot.homes.some((home) => home.id === id)) throw new Error('家庭已不存在');
+    if (!this.snapshot.homes.some((home) => home.id === id))
+      throw new UserVisibleError('家庭已不存在');
     const generation = ++this.generation;
     this.client.cancelPendingRequests?.();
     this.readLocks.clear();
@@ -576,7 +579,8 @@ export class HomeService {
           if (generation !== this.generation) return;
           const settings = this.snapshot.settings;
           await this.writeSettingsFile(settings);
-          await this.saveAutomaticSettingsBackup(accountId, settings);
+          if (this.settingsBackupWarnings.has(accountId))
+            await this.saveAutomaticSettingsBackup(accountId, settings);
         });
     }
     if (generation === this.generation) {
@@ -906,7 +910,7 @@ export class HomeService {
       scheduled = false;
       if (generation !== this.generation || failure) {
         for (const request of pending.splice(0))
-          request.reject(failure ?? new Error('家庭已切换，请重新打开设备'));
+          request.reject(failure ?? new UserVisibleError('家庭已切换，请重新打开设备'));
         return;
       }
       while (active < 3 && pending.length) {
@@ -980,7 +984,7 @@ export class HomeService {
     if (writing) await writing.catch(() => {});
     this.assertCurrent(generation);
     const device = this.snapshot.devices.find((device) => device.did === did);
-    if (!device) throw new Error('设备已不存在');
+    if (!device) throw new UserVisibleError('设备已不存在');
     if (this.snapshot.mode === 'demo') return device;
     this.requireLive();
     const existing = this.readLocks.get(did);
@@ -1017,7 +1021,7 @@ export class HomeService {
     const device = this.snapshot.devices.find(
       (d) => d.did === did && d.kind === 'camera' && d.homeId === this.snapshot.homeId,
     );
-    if (!device) throw new Error('摄像头已不存在');
+    if (!device) throw new UserVisibleError('摄像头已不存在');
     const result = await this.client.cameraCapabilities(did, this.snapshot.homeId);
     this.assertCurrent(generation);
     return result;
@@ -1027,7 +1031,7 @@ export class HomeService {
     const device = this.snapshot.devices.find(
       (d) => d.did === did && (!d.homeId || d.homeId === this.snapshot.homeId),
     );
-    if (!device) throw new Error('设备已不存在');
+    if (!device) throw new UserVisibleError('设备已不存在');
     return deviceDiagnostic(
       device,
       this.snapshot.mode === 'live' ? this.client.deviceDiagnostic?.(did) : undefined,
@@ -1055,17 +1059,18 @@ export class HomeService {
     const { device, assertCurrent } = await task;
     assertCurrent();
     const power = device.properties.find((p) => p.siid === 2 && p.piid === 1 && p.name === 'on');
-    if (power && power.status !== 'ok') throw new Error('暂时无法确认摄像头状态，请刷新后再查看。');
+    if (power && power.status !== 'ok')
+      throw new UserVisibleError('暂时无法确认摄像头状态，请刷新后再查看。');
     if (power && power.value !== true && power.value !== 1)
-      throw new Error('摄像头正在休眠，请先打开摄像开关。');
+      throw new UserVisibleError('摄像头正在休眠，请先打开摄像开关。');
     if (device.model === 'isa.camera.cw501d') {
       const lensPower = device.properties.find(
         (p) => p.siid === (lens === 'primary' ? 19 : 20) && p.name === 'on',
       );
       if (lensPower && lensPower.status !== 'ok')
-        throw new Error('暂时无法确认摄像头状态，请刷新后再查看。');
+        throw new UserVisibleError('暂时无法确认摄像头状态，请刷新后再查看。');
       if (lensPower?.status === 'ok' && (lensPower.value === false || lensPower.value === 0))
-        throw new Error('当前镜头已关闭，请在摄像头设置中打开。');
+        throw new UserVisibleError('当前镜头已关闭，请在摄像头设置中打开。');
     }
     const source = await this.client.getCameraSource(did, device.homeId!, quality, lens);
     assertCurrent();
@@ -1090,7 +1095,7 @@ export class HomeService {
         (this.snapshot.homes !== catalogue &&
           !this.snapshot.homes.some((home) => home.id === homeId))
       )
-        throw new Error('账号或家庭授权已变化，请重新打开。');
+        throw new UserVisibleError('账号或家庭授权已变化，请重新打开。');
       if (selectedHome && raw) {
         const latest = this.raw.get(did),
           device = this.snapshot.devices.find((device) => device.did === did);
@@ -1104,7 +1109,7 @@ export class HomeService {
           device.homeId !== homeId ||
           !device.online
         )
-          throw new Error('摄像头离线或家庭已变化，请重新打开。');
+          throw new UserVisibleError('摄像头离线或家庭已变化，请重新打开。');
       }
     };
     const writing = this.writes.get(did);
@@ -1115,14 +1120,14 @@ export class HomeService {
       const homes = await this.client.listHomes();
       current();
       if (!homeId || !homes.some((home) => home.id === homeId))
-        throw new Error('家庭授权已变化，请刷新安防页面。');
+        throw new UserVisibleError('家庭授权已变化，请刷新安防页面。');
       const rows = await this.client.listDevices(homeId);
       current();
       raw = rows.find((row) => row.did === did && row.homeId === homeId);
     }
     if (!raw || raw.homeId !== homeId || deviceListEntry(raw).kind !== 'camera')
-      throw new Error('摄像头已不存在，请刷新安防页面。');
-    if (!raw.online) throw new Error('摄像头离线或家庭已变化，请重新打开。');
+      throw new UserVisibleError('摄像头已不存在，请刷新安防页面。');
+    if (!raw.online) throw new UserVisibleError('摄像头离线或家庭已变化，请重新打开。');
     current();
     const camera = raw,
       knownSpec = selectedHome ? this.specs.get(did) : undefined,
@@ -1145,7 +1150,7 @@ export class HomeService {
     } catch (error) {
       current();
       if ((error as { kind?: string })?.kind === 'auth') throw error;
-      throw new Error('暂时无法确认摄像头状态，请刷新后再查看。');
+      throw new UserVisibleError('暂时无法确认摄像头状态，请刷新后再查看。');
     }
     current();
     return {
@@ -1166,7 +1171,7 @@ export class HomeService {
     const generation = this.generation,
       account = this.snapshot.account?.id;
     const current = () => {
-      if (signal.aborted) throw new Error('观看已取消。');
+      if (signal.aborted) throw new UserVisibleError('观看已取消。');
       this.assertCurrent(generation);
       this.requireLive();
       if (
@@ -1174,7 +1179,7 @@ export class HomeService {
         this.snapshot.account?.id !== account ||
         this.client.getSession()?.userId !== account
       )
-        throw new Error('账号已变化，请重新打开摄像头。');
+        throw new UserVisibleError('账号已变化，请重新打开摄像头。');
     };
     current();
     return this.serialized(did, async () => {
@@ -1196,7 +1201,7 @@ export class HomeService {
       !device.homeId ||
       device.homeId !== this.snapshot.homeId
     )
-      throw new Error('摄像头或家庭已变化，请重新打开。');
+      throw new UserVisibleError('摄像头或家庭已变化，请重新打开。');
     return mode === 'remove' ? '' : this.client.getCameraNetworkAddress(did, device.homeId);
   }
 
@@ -1210,7 +1215,7 @@ export class HomeService {
     const publish = options.publish ?? (() => this.publish());
     speakerOnly &&= typeof this.client.getSpeakerState === 'function';
     const raw = this.raw.get(did);
-    if (!raw) throw new Error('设备已不存在');
+    if (!raw) throw new UserVisibleError('设备已不存在');
     const generation = this.generation;
     let spec = this.specs.get(did);
     if (!spec) {
@@ -1239,7 +1244,7 @@ export class HomeService {
     this.assertCurrent(generation);
     this.specs.set(did, spec);
     const previous = this.snapshot.devices.find((device) => device.did === did);
-    if (!previous) throw new Error('设备已移除');
+    if (!previous) throw new UserVisibleError('设备已移除');
     const displaySpec = previous.kind === 'camera' ? publicCameraSpec(spec) : spec;
     const queries = displaySpec.properties
       .filter(
@@ -1323,7 +1328,7 @@ export class HomeService {
     this.assertCurrent(generation);
     next.icon = deviceIconUrl(this.raw.get(did)?.icon) ?? next.icon;
     const index = this.snapshot.devices.findIndex((device) => device.did === did);
-    if (index < 0) throw new Error('设备已移除');
+    if (index < 0) throw new UserVisibleError('设备已移除');
     this.snapshot.devices[index] = next;
     publish();
     this.enrichSpeaker(next, generation, options);
@@ -1389,9 +1394,11 @@ export class HomeService {
   }
 
   private musicDevice(did: string): Device {
-    if (typeof did !== 'string' || !did || did.length > 200) throw new Error('音箱请求无效');
+    if (typeof did !== 'string' || !did || did.length > 200)
+      throw new UserVisibleError('音箱请求无效');
     const device = this.snapshot.devices.find((d) => d.did === did);
-    if (!device || !device.online || !isSpeakerDevice(device)) throw new Error('音箱离线或已移除');
+    if (!device || !device.online || !isSpeakerDevice(device))
+      throw new UserVisibleError('音箱离线或已移除');
     if (this.snapshot.mode !== 'demo') this.requireLive();
     return device;
   }
@@ -1400,7 +1407,7 @@ export class HomeService {
     this.musicDevice(did);
     if (this.snapshot.mode === 'demo') {
       if (!Number.isInteger(offset) || offset < 0 || offset > 10000)
-        throw new Error('音乐列表请求无效');
+        throw new UserVisibleError('音乐列表请求无效');
       const state = this.demoMusic.get(did);
       return {
         ...demoSpeakerMusic(listId, offset, state?.mode),
@@ -1421,7 +1428,7 @@ export class HomeService {
         const song = demoSpeakerMusic(selection.listId).tracks.find(
           (song) => song.id === selection.trackId && song.index === selection.index,
         );
-        if (!song) throw new Error('歌曲已不可用');
+        if (!song) throw new UserVisibleError('歌曲已不可用');
         const old = this.demoMusic.get(did);
         this.demoMusic.set(did, { mode: old?.mode ?? 'list', currentId: song.id });
         device.nowPlaying = {
@@ -1477,7 +1484,7 @@ export class HomeService {
           !device.nowPlaying.duration ||
           position >= device.nowPlaying.duration
         )
-          throw new Error('当前歌曲或进度已变化');
+          throw new UserVisibleError('当前歌曲或进度已变化');
         device.nowPlaying.position = position;
         device.nowPlaying.positionAt = Date.now();
         this.publish();
@@ -1490,17 +1497,18 @@ export class HomeService {
   }
 
   async setProperty(request: DevicePropertyRequest, boundary?: ControlBoundary): Promise<Device> {
-    if (!request || typeof request.did !== 'string') throw new Error('设备请求无效');
+    if (!request || typeof request.did !== 'string') throw new UserVisibleError('设备请求无效');
     const generation = this.generation;
     return this.serialized(request.did, async () => {
       this.assertCurrent(generation, '家庭已切换，请重新操作');
       const device = this.snapshot.devices.find((device) => device.did === request.did);
-      if (!device || !device.online) throw new Error('设备离线或已移除');
+      if (!device || !device.online) throw new UserVisibleError('设备离线或已移除');
       const property = device.properties.find(
         (property) => property.siid === request.siid && property.piid === request.piid,
       );
-      if (!property) throw new Error('请先读取设备规格');
-      if (isReadOnlyTelemetry(property)) throw new Error('耗材寿命和电池读数只读，无法手动设置');
+      if (!property) throw new UserVisibleError('请先读取设备规格');
+      if (isReadOnlyTelemetry(property))
+        throw new UserVisibleError('耗材寿命和电池读数只读，无法手动设置');
       validateProperty(property, request.value);
       if (this.snapshot.mode === 'demo') {
         property.value = request.value;
@@ -1569,7 +1577,7 @@ export class HomeService {
         )
           return next;
       }
-      throw new Error('设置已提交，但设备尚未回读确认，请稍后刷新核对。');
+      throw new UserVisibleError('设置已提交，但设备尚未回读确认，请稍后刷新核对。');
     });
   }
 
@@ -1579,20 +1587,23 @@ export class HomeService {
     aiid: number,
     input: unknown[],
     boundary?: ControlBoundary,
+    expectedScope?: string,
   ): Promise<Device> {
     const generation = this.generation;
     return this.serialized(did, async () => {
       this.assertCurrent(generation, '家庭已切换，请重新操作');
+      if (expectedScope !== undefined)
+        assertOperationScope(expectedScope, this.snapshot, this.generation);
       const device = this.snapshot.devices.find((device) => device.did === did);
-      if (!device || !device.online) throw new Error('设备离线或已移除');
+      if (!device || !device.online) throw new UserVisibleError('设备离线或已移除');
       const action = device.actions.find((action) => action.siid === siid && action.aiid === aiid);
-      if (!action) throw new Error('设备动作不可用');
+      if (!action) throw new UserVisibleError('设备动作不可用');
       if (device.kind === 'camera' && /^(start-p2p-stream|stop-stream)$/.test(action.name))
-        throw new Error('请使用实时画面的查看和停止按钮。');
+        throw new UserVisibleError('请使用实时画面的查看和停止按钮。');
       if (isReadOnlyAction(action, device.properties))
-        throw new Error('耗材寿命和电池读数只读，无法手动设置');
+        throw new UserVisibleError('耗材寿命和电池读数只读，无法手动设置');
       if (!Array.isArray(input) || input.length !== action.in.length)
-        throw new Error('动作参数无效');
+        throw new UserVisibleError('动作参数无效');
       const speaker = isSpeakerDevice(device);
       const target = speaker ? playbackTarget(action) : null;
       if (this.snapshot.mode === 'demo') {
@@ -1617,6 +1628,8 @@ export class HomeService {
       }
       this.requireLive();
       const spec = this.specs.get(did)!;
+      if (expectedScope !== undefined)
+        assertOperationScope(expectedScope, this.snapshot, this.generation);
       boundary?.beforeWrite();
       if (!boundary && target !== null && typeof this.client.controlSpeaker === 'function')
         await this.client.controlSpeaker(did, target ? 'play' : 'pause');
@@ -1641,7 +1654,7 @@ export class HomeService {
             property.status = 'stale';
           this.snapshot.devices[this.snapshot.devices.findIndex((d) => d.did === did)] = next;
           this.publish();
-          throw new Error('播放指令已提交，但播放状态尚未确认，请稍后刷新。');
+          throw new UserVisibleError('播放指令已提交，但播放状态尚未确认，请稍后刷新。');
         }
       }
     });
@@ -1654,7 +1667,7 @@ export class HomeService {
         (scene) => scene.id === id && scene.homeId === this.snapshot.homeId,
       )
     )
-      throw new Error('场景不可用');
+      throw new UserVisibleError('场景不可用');
     if (this.snapshot.mode === 'demo') {
       if (/sleep|away/.test(id)) {
         for (const device of this.snapshot.devices.filter((device) => device.kind === 'light')) {
@@ -1676,19 +1689,22 @@ export class HomeService {
     action: HomeAction,
     sceneId?: string,
     boundary?: ControlBoundary,
+    expectedScope?: string,
   ): Promise<HomeActionResult> {
-    if (!Object.hasOwn(HOME_ACTIONS, action)) throw new Error('整屋快捷动作无效');
+    if (expectedScope !== undefined)
+      assertOperationScope(expectedScope, this.snapshot, this.generation);
+    if (!Object.hasOwn(HOME_ACTIONS, action)) throw new UserVisibleError('整屋快捷动作无效');
     if (sceneId !== undefined && (typeof sceneId !== 'string' || !sceneId || sceneId.length > 200))
-      throw new Error('场景无效');
-    if (this.snapshot.mode === 'disconnected') throw new Error('请先登录米家账号');
+      throw new UserVisibleError('场景无效');
+    if (this.snapshot.mode === 'disconnected') throw new UserVisibleError('请先登录米家账号');
     const generation = this.generation;
     const pending = this.homeActionTask;
     if (pending && pending.generation === generation) {
       if (!boundary && pending.action === action && pending.sceneId === sceneId)
         return pending.task;
-      throw new Error('另一个整屋动作正在执行，请稍后再试。');
+      throw new UserVisibleError('另一个整屋动作正在执行，请稍后再试。');
     }
-    const task = this.executeHomeAction(action, sceneId, generation, boundary);
+    const task = this.executeHomeAction(action, sceneId, generation, boundary, expectedScope);
     const operation = { generation, action, sceneId, task };
     this.homeActionTask = operation;
     try {
@@ -1703,9 +1719,16 @@ export class HomeService {
     sceneId: string | undefined,
     generation: number,
     boundary?: ControlBoundary,
+    expectedScope?: string,
   ): Promise<HomeActionResult> {
+    const checkScope = () => {
+      this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
+      if (expectedScope !== undefined)
+        assertOperationScope(expectedScope, this.snapshot, this.generation);
+    };
+    checkScope();
     if (action === 'scene') {
-      if (!sceneId) throw new Error('请选择要执行的米家场景');
+      if (!sceneId) throw new UserVisibleError('请选择要执行的米家场景');
       await this.runScene(sceneId, boundary);
       this.assertCurrent(generation, '家庭已切换，场景结果请在原家庭中核对。');
       return { succeeded: 1, failed: 0, message: '米家场景已提交，设备结果请刷新核对。' };
@@ -1727,14 +1750,14 @@ export class HomeService {
       failed = 0;
     for (const light of lights) {
       boundary?.beforeWrite();
-      this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
+      checkScope();
       try {
         if (!light.online) {
           failed++;
           continue;
         }
         const fresh = await this.getDevice(light.did);
-        this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
+        checkScope();
         const properties = homePowerProperties(fresh, action);
         if (!properties.length) {
           failed++;
@@ -1743,7 +1766,7 @@ export class HomeService {
         for (const property of properties) {
           const off = switchValues(property)![0];
           if (property.status === 'ok' && Object.is(property.value, off)) continue;
-          this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
+          checkScope();
           await this.setProperty(
             {
               did: light.did,
@@ -1753,11 +1776,11 @@ export class HomeService {
             },
             boundary,
           );
-          this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
+          checkScope();
         }
         succeeded++;
       } catch {
-        this.assertCurrent(generation, '家庭已切换，整屋动作已停止。');
+        checkScope();
         failed++;
       }
     }
@@ -1770,10 +1793,15 @@ export class HomeService {
     };
   }
 
-  async startWasherDraft(did: string, draft: Record<string, unknown>): Promise<Device> {
+  async startWasherDraft(
+    did: string,
+    draft: Record<string, unknown>,
+    expectedScope?: string,
+  ): Promise<Device> {
     const generation = this.generation;
     const operationKey = JSON.stringify([this.snapshot.account?.id, this.snapshot.homeId, did]);
-    if (this.washerStarts.has(operationKey)) throw new Error('此洗衣机正在确认操作，请等待完成');
+    if (this.washerStarts.has(operationKey))
+      throw new UserVisibleError('此洗衣机正在确认操作，请等待完成');
     this.washerStarts.add(operationKey);
     const pending = new Set<Promise<unknown>>();
     const track = <T>(request: Promise<T>): Promise<T> => {
@@ -1782,18 +1810,22 @@ export class HomeService {
       void request.then(settled, settled);
       return request;
     };
-    const check = () => this.assertCurrent(generation, '家庭已切换，洗衣启动流程已停止。');
+    const check = () => {
+      this.assertCurrent(generation, '家庭已切换，洗衣启动流程已停止。');
+      if (expectedScope !== undefined)
+        assertOperationScope(expectedScope, this.snapshot, this.generation);
+    };
     try {
       return await this.serialized(did, async () => {
         check();
         const device = this.snapshot.devices.find((device) => device.did === did);
         if (!device || device.model !== 'mibx2.washer.t19' || !device.online)
-          throw new Error('洗衣机当前不可用');
+          throw new UserVisibleError('洗衣机当前不可用');
         if (this.snapshot.mode === 'demo') {
           for (const property of device.properties) {
             if (property.key in draft) {
               if (isReadOnlyTelemetry(property))
-                throw new Error('耗材寿命和电池读数只读，无法手动设置');
+                throw new UserVisibleError('耗材寿命和电池读数只读，无法手动设置');
               validateProperty(property, draft[property.key]);
               property.value = draft[property.key];
             }
@@ -1805,7 +1837,7 @@ export class HomeService {
         }
         this.requireLive();
         const spec = this.specs.get(did);
-        if (!spec) throw new Error('请先读取洗衣机规格');
+        if (!spec) throw new UserVisibleError('请先读取洗衣机规格');
         await applyWasherDraftAndStart({
           device,
           spec,
@@ -1858,11 +1890,11 @@ export class HomeService {
 
   async sendVoice(did: string, text: string): Promise<void> {
     if (typeof text !== 'string' || !text.trim() || text.length > 500)
-      throw new Error('请输入有效指令');
+      throw new UserVisibleError('请输入有效指令');
     const device = await this.getDevice(did);
     const action = device.actions.find((action) => action.name === 'execute-text-directive');
     if (!action || ![1, 2].includes(action.in.length))
-      throw new Error('此音箱没有已确认的文字指令能力');
+      throw new UserVisibleError('此音箱没有已确认的文字指令能力');
     const input: unknown[] = [text];
     if (action.in.length === 2) {
       const quiet = this.specs
@@ -1871,7 +1903,7 @@ export class HomeService {
           (property) => property.siid === action.siid && property.piid === action.in[1],
         );
       if (!quiet || !(quiet.format === 'bool' || /^u?int/.test(quiet.format)))
-        throw new Error('此音箱的文字指令参数暂不支持');
+        throw new UserVisibleError('此音箱的文字指令参数暂不支持');
       input.push(validatePropertyValue(quiet, quiet.format === 'bool' ? false : 0, false));
     }
     await this.invokeAction(did, action.siid, action.aiid, input);
@@ -1886,11 +1918,11 @@ export class HomeService {
     const generation = this.generation;
     const current = () => {
       context.assertDue();
-      if (context.signal.aborted) throw new Error('自动化已取消');
+      if (context.signal.aborted) throw new UserVisibleError('自动化已取消');
       this.assertCurrent(generation);
       this.requireLive();
       if (this.snapshot.account?.id !== accountId || this.snapshot.homeId !== homeId)
-        throw new Error('自动化对应的账号或家庭未连接');
+        throw new UserVisibleError('自动化对应的账号或家庭未连接');
     };
     const boundary = { signal: context.signal, beforeWrite: current };
     for (const action of actions) {
@@ -1899,25 +1931,25 @@ export class HomeService {
         await this.runScene(action.sceneId, boundary);
       } else if (action.kind === 'home') {
         const result = await this.runHomeAction(action.action, undefined, boundary);
-        if (result.failed) throw new Error('家庭快捷动作有设备未确认');
+        if (result.failed) throw new UserVisibleError('家庭快捷动作有设备未确认');
       } else {
         const device = await this.getDevice(action.did);
         current();
         if (!device.online || device.homeId !== homeId || device.model !== action.model)
-          throw new Error('自动化设备已变化或离线');
+          throw new UserVisibleError('自动化设备已变化或离线');
         if (action.kind === 'property') {
           const property = device.properties.find(
             (p) => p.siid === action.siid && p.piid === action.piid,
           );
           if (!property || !automationProperty(device, property))
-            throw new Error('自动化属性已不可用');
+            throw new UserVisibleError('自动化属性已不可用');
           if (property.status !== 'ok' || !Object.is(property.value, action.value))
             await this.setProperty(action, boundary);
         } else {
           const allowed = automationActions(device).some(
             (a) => a.siid === action.siid && a.aiid === action.aiid,
           );
-          if (!allowed) throw new Error('自动化设备动作已不可用');
+          if (!allowed) throw new UserVisibleError('自动化设备动作已不可用');
           await this.invokeAction(device.did, action.siid, action.aiid, [], boundary);
         }
       }
@@ -1930,15 +1962,16 @@ export class HomeService {
     const generation = this.generation;
     const current = () => {
       context.assertDue();
-      if (context.signal.aborted) throw new Error('定时任务已取消');
-      if (this.snapshot.settings.dailyTasksEnabled === false) throw new Error('每日任务已关闭');
+      if (context.signal.aborted) throw new UserVisibleError('定时任务已取消');
+      if (this.snapshot.settings.dailyTasksEnabled === false)
+        throw new UserVisibleError('每日任务已关闭');
       this.assertCurrent(generation);
       this.requireLive();
       if (
         this.snapshot.account?.id !== task.accountId ||
         this.client.getSession()?.userId !== task.accountId
       )
-        throw new Error('定时任务对应账号未连接');
+        throw new UserVisibleError('定时任务对应账号未连接');
     };
     current();
     if (task.action === 'operations')
@@ -1950,14 +1983,15 @@ export class HomeService {
       current();
       const homes = await this.client.listHomes();
       current();
-      if (!homes.some((home) => home.id === task.homeId)) throw new Error('定时任务家庭授权已变化');
+      if (!homes.some((home) => home.id === task.homeId))
+        throw new UserVisibleError('定时任务家庭授权已变化');
       const rows = await this.client.listDevices(task.homeId);
       current();
       const raw = rows.find(
         (device) =>
           device.did === task.did && device.homeId === task.homeId && device.model === task.model,
       );
-      if (!raw || !raw.online) throw new Error('定时设备离线或已变化');
+      if (!raw || !raw.online) throw new UserVisibleError('定时设备离线或已变化');
       const spec = await this.client.getSpec(raw);
       current();
       const candidate = projectDeviceState(
@@ -1969,7 +2003,7 @@ export class HomeService {
       const property = scheduledPowerProperties(candidate).find(
         (property) => property.siid === task.siid && property.piid === task.piid,
       );
-      if (!property) throw new Error('定时任务电源开关已变化');
+      if (!property) throw new UserVisibleError('定时任务电源开关已变化');
       const results = await this.client.readProperties([
         { did: task.did, siid: task.siid, piid: task.piid },
       ]);
@@ -1983,7 +2017,7 @@ export class HomeService {
       const power = scheduledPowerProperties(confirmed).find(
         (property) => property.siid === task.siid && property.piid === task.piid,
       );
-      if (!power || power.status !== 'ok') throw new Error('无法确认定时设备电源状态');
+      if (!power || power.status !== 'ok') throw new UserVisibleError('无法确认定时设备电源状态');
       const values = switchValues(power)!;
       current();
       await this.client.writeScheduledProperty(
@@ -2004,11 +2038,12 @@ export class HomeService {
     return task;
   }
 
-  private async writeSettingsFile(settings: Settings): Promise<void> {
+  private async writeSettingsFile(settings: Settings): Promise<boolean> {
     const contents = JSON.stringify(settings);
-    if (this.persistedSettings === contents) return;
+    if (this.persistedSettings === contents) return false;
     await this.store.save('settings.json', settings);
     this.persistedSettings = contents;
+    return true;
   }
 
   private async enterAccount(accountId: string, generation: number): Promise<void> {
@@ -2042,14 +2077,17 @@ export class HomeService {
     });
   }
 
-  private async saveAutomaticSettingsBackup(accountId: string, settings: Settings): Promise<void> {
+  private async saveAutomaticSettingsBackup(
+    accountId: string | undefined,
+    settings: Settings,
+  ): Promise<void> {
     if (!this.settingsBackups) return;
     try {
       await this.settingsBackups.save(accountId, settings);
-      this.settingsBackupWarnings.delete(accountId);
+      this.settingsBackupWarnings.delete(accountId ?? '');
     } catch {
       this.settingsBackupWarnings.set(
-        accountId,
+        accountId ?? '',
         '应用设置已保存，自动备份写入失败。请检查安装目录的写入权限和剩余空间。',
       );
     }
@@ -2061,7 +2099,7 @@ export class HomeService {
 
   async saveSettings(raw: unknown, base?: unknown, scope?: unknown): Promise<Snapshot> {
     if (scope !== undefined && scope !== orderScope(this.snapshot))
-      throw new Error('账号或家庭已切换，请重新保存设置');
+      throw new UserVisibleError('账号或家庭已切换，请重新保存设置');
     return this.persistSettings(raw, {
       base: base === undefined ? undefined : validateSettings(base),
     });
@@ -2085,12 +2123,13 @@ export class HomeService {
     let settings = validateSettings(raw);
     return this.queueSettings(async () => {
       this.assertCurrent(generation, '账号或家庭已切换，请重新保存设置');
-      if (!sameScope()) throw new Error('账号或家庭已切换，请重新保存设置');
+      if (!sameScope()) throw new UserVisibleError('账号或家庭已切换，请重新保存设置');
       const local = this.snapshot.settings;
       if (!restoring && local !== base)
         settings = validateSettings(mergeSettingsDraft(base, settings, local).settings);
       if (backupAccount !== undefined) {
-        if (backupAccount !== accountId) throw new Error('请登录此设置备份所属的米家账号。');
+        if (backupAccount !== accountId)
+          throw new UserVisibleError('请登录此设置备份所属的米家账号。');
         const restoreGlobals = Object.keys(local.scopedPreferences?.accounts ?? {}).every(
           (id) => id === backupAccount,
         );
@@ -2104,22 +2143,24 @@ export class HomeService {
           accountId,
           homeId,
         );
-      await this.writeSettingsFile(settings);
+      const settingsChanged = !settingsEqual(local, settings);
+      const changed = await this.writeSettingsFile(settings);
       if (sameScope()) {
         this.snapshot.settings = settings;
         this.settingsWarnings = [];
       }
-      if (accountId) await this.saveAutomaticSettingsBackup(accountId, settings);
+      if ((changed && settingsChanged) || this.settingsBackupWarnings.has(accountId ?? ''))
+        await this.saveAutomaticSettingsBackup(accountId, settings);
       return this.send();
     });
   }
 
   async deviceHistory(did: string, days: number): Promise<DeviceHistoryResult> {
     identifier(did);
-    if (![1, 7, 30].includes(days)) throw new Error('设备记录仅支持 1、7 或 30 天。');
+    if (![1, 7, 30].includes(days)) throw new UserVisibleError('设备记录仅支持 1、7 或 30 天。');
     const device = this.snapshot.devices.find((item) => item.did === did);
     if (!device || device.homeId !== this.snapshot.homeId)
-      throw new Error('设备或家庭已变化，请重新打开。');
+      throw new UserVisibleError('设备或家庭已变化，请重新打开。');
     if (this.snapshot.mode === 'demo')
       return { status: 'unavailable', records: [], partial: false };
     this.requireLive();
@@ -2133,14 +2174,15 @@ export class HomeService {
       this.snapshot.homeId === home &&
       this.raw.get(did)?.model === device.model &&
       this.raw.get(did)?.homeId === home;
-    if (!current()) throw new Error('设备或家庭已变化，请重新打开。');
+    if (!current()) throw new UserVisibleError('设备或家庭已变化，请重新打开。');
     const key = JSON.stringify([generation, account, home, did, days]);
     const running = this.deviceHistoryTasks.get(key);
     if (running) return structuredClone(await running);
-    if (this.deviceHistoryTasks.size >= 8) throw new Error('设备记录正在读取，请稍后重试。');
+    if (this.deviceHistoryTasks.size >= 8)
+      throw new UserVisibleError('设备记录正在读取，请稍后重试。');
     const task = (async () => {
       const spec = this.specs.get(did) ?? (await this.client.getSpec(this.raw.get(did)!));
-      if (!current()) throw new Error('账号或家庭已变化，设备记录读取已取消。');
+      if (!current()) throw new UserVisibleError('账号或家庭已变化，设备记录读取已取消。');
       return readDeviceHistory(
         this.client,
         structuredClone(device),

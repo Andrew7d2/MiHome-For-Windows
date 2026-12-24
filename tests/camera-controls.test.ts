@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { UserVisibleError } from '../shared/errors';
 import test from 'node:test';
 import {
   cameraErrorMessage,
@@ -126,10 +127,11 @@ test('camera errors preserve precise Chinese user hints while rejecting diagnost
     '米家登录已失效，请重新扫码后查看摄像头。',
     '这台摄像头的连接协议暂不支持，请使用米家 App 查看。',
   ]) {
-    assert.equal(cameraErrorMessage(new Error(message)), message);
+    assert.equal(cameraErrorMessage(new UserVisibleError(message)), message);
     assert.equal(
       cameraErrorMessage(
         new Error(`Error invoking remote method 'mihome:startCamera': Error: ${message}`),
+        true,
       ),
       message,
     );
@@ -143,4 +145,5 @@ test('camera errors preserve precise Chinese user hints while rejecting diagnost
     '失败'.repeat(100),
   ])
     assert.equal(cameraErrorMessage(new Error(message)), fallback);
+  assert.equal(cameraErrorMessage(new Error('内部中文错误')), fallback);
 });

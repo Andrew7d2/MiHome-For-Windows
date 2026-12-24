@@ -14,7 +14,7 @@ try {
   foreach ($taskProgram in $taskPrograms) {
     if (-not (Test-Path -LiteralPath $taskProgram -PathType Leaf)) { exit 22 }
   }
-  if ((Get-FileHash -LiteralPath $taskPrograms[1] -Algorithm SHA256).Hash -ine '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b') { exit 22 }
+  if ((Get-FileHash -LiteralPath $taskPrograms[1] -Algorithm SHA256).Hash -ine 'adc250d5d3ac995cc6ee1e9c8216ca40486831e97e37c2b706dcc563d781ba0a') { exit 22 }
   Import-Module NetSecurity -ErrorAction Stop
   $taskGroup = 'MiHome-Windows.Camera.v2'
   $taskExisting = @(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop)

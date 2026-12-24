@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import qrcode from 'qrcode-generator';
 import { PNG } from 'pngjs';
 
@@ -15,14 +16,14 @@ export const qrCode = {
       margin < 0 ||
       margin > 16
     )
-      throw new Error('二维码内容或尺寸无效');
+      throw new UserVisibleError('二维码内容或尺寸无效');
     const matrix = qrcode(0, 'M');
     matrix.addData(Buffer.from(text, 'utf8').toString('latin1'), 'Byte');
     matrix.make();
     const size = matrix.getModuleCount();
     const quiet = Math.max(4, margin);
     const scale = Math.floor(width / (size + 2 * quiet));
-    if (scale < 2) throw new Error('二维码内容过长，请重新获取登录二维码');
+    if (scale < 2) throw new UserVisibleError('二维码内容过长，请重新获取登录二维码');
     const start = Math.floor((width - size * scale) / 2);
     const image = new PNG({ width, height: width });
     image.data.fill(255);

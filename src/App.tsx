@@ -29,6 +29,7 @@ import type { TrayContent } from './components/TrayContent';
 import { FloatingSpeaker } from './components/FloatingSpeaker';
 import { Empty } from './components/ui';
 import { useHomeActions } from './hooks/useHomeActions';
+import { operationScope } from '../shared/operation-scope';
 import { RunningDevices } from './components/RunningDevices';
 import { useDailyEnergy, useHomeMessages } from './hooks/useDashboardData';
 import { useMessageReads } from './hooks/useMessageReads';
@@ -588,7 +589,11 @@ export default function App(pages: WindowPages) {
                           ? '将关闭当前家庭中在线且提供开关控制的灯具。逐台核对结果，离线或不支持的设备会跳过。'
                           : '将关闭当前家庭对应的在线设备。“离开家”包括灯光、普通插座、空调和风扇；排除计量插座及指示灯，逐台核对结果。',
                       action: async () => {
-                        const result = await bridge.runHomeAction(action);
+                        const result = await bridge.runHomeAction(
+                          action,
+                          undefined,
+                          operationScope(snapshot),
+                        );
                         setToast(result.message);
                       },
                     }),

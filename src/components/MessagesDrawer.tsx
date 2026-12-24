@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentProps } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ComponentProps } from 'react';
 import { X } from 'lucide-react';
 import { MessagesPage } from '../pages/HouseholdPages';
 
@@ -8,7 +8,9 @@ export function MessagesDrawer({
 }: ComponentProps<typeof MessagesPage> & { onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null);
   const closeAction = useRef(onClose);
-  closeAction.current = onClose;
+  useLayoutEffect(() => {
+    closeAction.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     close.current?.focus();

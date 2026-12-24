@@ -45,14 +45,14 @@ jobs:
         run: node node_modules/electron/install.js
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache: false
       - name: Verify the pinned camera executable
         shell: pwsh
         run: |
           if (-not (Test-Path -LiteralPath 'vendor/go2rtc/go2rtc.exe' -PathType Leaf)) { & ./scripts/fetch-camera-runtime.ps1 }
           $runtimeHash = (Get-FileHash -LiteralPath 'vendor/go2rtc/go2rtc.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($runtimeHash -ne '6320f5e76d6a3d023464739a2a10470e4ad3e13c333f938be53a75e8dd6d513b') { throw 'Camera runtime checksum mismatch.' }
+          if ($runtimeHash -ne 'adc250d5d3ac995cc6ee1e9c8216ca40486831e97e37c2b706dcc563d781ba0a') { throw 'Camera runtime checksum mismatch.' }
       - run: pnpm verify
       - run: pnpm lint
       - run: pnpm check:unused
@@ -65,6 +65,8 @@ jobs:
         run: node scripts/daily-tasks-ui-test.mjs
       - name: Independent entry and lazy page recovery
         run: node scripts/lazy-page-ui-test.mjs
+      - name: Budget layout, confirmation scope and concurrent task regression
+        run: node scripts/quality-2311-ui-test.mjs
       - name: Archive the compiled Windows application
         shell: pwsh
         run: Compress-Archive -LiteralPath 'release/win-unpacked' -DestinationPath 'release/MiHome-Windows-ci-win-x64.zip'

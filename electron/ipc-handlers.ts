@@ -2,6 +2,7 @@ import type { BrowserWindow, IpcMain } from 'electron';
 import { IPC_REQUEST, type IpcArgs, type IpcMethod, type IpcResult } from '../shared/ipc';
 import { HOME_ACTIONS } from '../shared/home-actions';
 import { allowIpcSource } from './window-permissions';
+import { publicErrorMessage, UserVisibleError } from '../shared/errors';
 
 interface IpcSource {
   url: string;
@@ -47,14 +48,14 @@ const methods = {
   bootstrap: [],
   refresh: [],
   selectHome: [id],
-  setDemo: [flag],
+  setDemo: [flag, text],
   loginStart: [],
   loginPoll: [id],
-  logout: [],
+  logout: [text],
   accounts: [],
   switchAccount: [id],
-  forgetAccount: [id],
-  runHomeAction: [oneOf(...Object.keys(HOME_ACTIONS)), optional(id)],
+  forgetAccount: [id, text],
+  runHomeAction: [oneOf(...Object.keys(HOME_ACTIONS)), optional(id), text],
   getDevice: [id],
   deviceHistory: [id, number],
   speakerMusic: [id, optional(id), optional(number)],
@@ -75,13 +76,13 @@ const methods = {
       number(value.piid) &&
       Object.hasOwn(value, 'value'),
   ],
-  invokeAction: [id, number, number, Array.isArray],
-  startWasherDraft: [id, record],
+  invokeAction: [id, number, number, Array.isArray, text],
+  startWasherDraft: [id, record, text],
   runScene: [id],
   sendVoice: [id, text],
   saveSettings: [record, optional(record), optional(text)],
   backup: [],
-  restore: [],
+  restore: [text],
   history: [number],
   energyHistory: [number],
   messages: [],
@@ -98,15 +99,7 @@ const isMethod = (value: unknown): value is IpcMethod =>
   typeof value === 'string' && Object.hasOwn(methods, value);
 
 function publicError(error: unknown): Error {
-  const message = error instanceof Error ? error.message : '';
-  return new Error(
-    /^[\u3400-\u9fff]/.test(message) &&
-      !/[\r\n]|[a-z]:[\\/]|(?:cookie|token|password|pass_o|ssecurity|authorization)\s*[:=]/i.test(
-        message,
-      )
-      ? message
-      : '操作失败，请刷新后重试。',
-  );
+  return new Error(publicErrorMessage(error));
 }
 
 export async function dispatchIpc<C extends IpcSource>(
@@ -116,18 +109,19 @@ export async function dispatchIpc<C extends IpcSource>(
   args: unknown,
 ): Promise<unknown> {
   if (!allowIpcSource(context.url, context.expectedUrl, context.owned, context.mainFrame))
-    throw new Error('请求无效');
-  if (!isMethod(method) || !handlers[method]) throw new Error('功能不可用');
-  if (method === 'setTrayExpanded' && context.role !== 'tray') throw new Error('功能不可用');
+    throw new UserVisibleError('请求无效');
+  if (!isMethod(method) || !handlers[method]) throw new UserVisibleError('功能不可用');
+  if (method === 'setTrayExpanded' && context.role !== 'tray')
+    throw new UserVisibleError('功能不可用');
   if (method === 'configureCameraNetwork' && !context.visible)
-    throw new Error('摄像头网络授权请求无效。');
+    throw new UserVisibleError('摄像头网络授权请求无效。');
   const checks = methods[method];
   if (
     !Array.isArray(args) ||
     args.length > checks.length ||
     checks.some((check, i) => !check(args[i]))
   )
-    throw new Error('请求参数无效');
+    throw new UserVisibleError('请求参数无效');
   try {
     // The method's tuple is checked above. Business validators still decide which values are allowed.
     const handler = handlers[method];
@@ -146,7 +140,7 @@ export function registerIpc(
 ): void {
   target.handle(IPC_REQUEST, (event, method: unknown, args: unknown) => {
     const owned = windowFor(event.sender.id);
-    if (!owned || owned.window.webContents !== event.sender) throw new Error('请求无效');
+    if (!owned || owned.window.webContents !== event.sender) throw new UserVisibleError('请求无效');
     return dispatchIpc(
       handlers,
       {

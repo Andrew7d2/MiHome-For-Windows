@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useEffectEvent, useRef, useState } from 'react';
 import { mergeSettingsDraft, settingsEqual } from '../../shared/settings-draft';
 import type { Settings } from '../../shared/types';
 
@@ -11,8 +11,10 @@ export function useSettingsDraft(
   const [base, setBase] = useState(incoming);
   const draftRef = useRef(draft);
   const baseRef = useRef(base);
-  draftRef.current = draft;
-  baseRef.current = base;
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+    baseRef.current = base;
+  }, [draft, base]);
   const [conflicts, setConflicts] = useState<string[]>([]);
   const [acknowledged, setAcknowledged] = useState(false);
   const [externalChange, setExternalChange] = useState(false);

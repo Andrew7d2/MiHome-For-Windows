@@ -160,7 +160,7 @@ export function AutomationSettings({
     >
       {!clock && <h3>Windows 本地自动化</h3>}
       {!clock && (
-        <label className="settings-field">
+        <label className="automation-enabled-row">
           <input
             type="checkbox"
             checked={settings.windowsAutomationEnabled === true}
@@ -168,8 +168,8 @@ export function AutomationSettings({
             onChange={(event) =>
               void save({ ...settings, windowsAutomationEnabled: event.target.checked })
             }
-          />{' '}
-          启用 Windows 本地自动化
+          />
+          <span>启用 Windows 本地自动化</span>
         </label>
       )}
       {!clock && (

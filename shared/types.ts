@@ -154,6 +154,7 @@ export interface Notice {
   read?: boolean;
 }
 export interface Snapshot {
+  scopeGeneration?: number;
   syncStatus?: 'syncing' | 'ready' | 'failed' | 'auth-required';
   syncError?: string;
   settingsWarnings?: string[];
@@ -215,16 +216,16 @@ export interface Bridge {
   bootstrap(): Promise<Snapshot>;
   refresh(): Promise<Snapshot>;
   selectHome(id: string): Promise<Snapshot>;
-  setDemo(enabled: boolean): Promise<Snapshot>;
+  setDemo(enabled: boolean, scope?: string): Promise<Snapshot>;
   loginStart(): Promise<LoginStartResult>;
   loginPoll(
     id: string,
   ): Promise<{ status: 'waiting' | 'expired' | 'success'; snapshot?: Snapshot }>;
-  logout(): Promise<Snapshot>;
+  logout(scope?: string): Promise<Snapshot>;
   accounts(): Promise<SavedAccount[]>;
   switchAccount(id: string): Promise<Snapshot>;
-  forgetAccount(id: string): Promise<Snapshot>;
-  runHomeAction(action: HomeAction, sceneId?: string): Promise<HomeActionResult>;
+  forgetAccount(id: string, scope?: string): Promise<Snapshot>;
+  runHomeAction(action: HomeAction, sceneId?: string, scope?: string): Promise<HomeActionResult>;
   getDevice(did: string): Promise<Device>;
   deviceHistory(did: string, days: number): Promise<import('./device-history').DeviceHistoryResult>;
   speakerMusic(
@@ -254,13 +255,19 @@ export interface Bridge {
   stopCamera(id: string): Promise<void>;
   configureCameraNetwork(did: string, mode: 'allow' | 'remove'): Promise<void>;
   setProperty(request: DevicePropertyRequest): Promise<Device>;
-  invokeAction(did: string, siid: number, aiid: number, input: unknown[]): Promise<Device>;
-  startWasherDraft(did: string, draft: Record<string, unknown>): Promise<Device>;
+  invokeAction(
+    did: string,
+    siid: number,
+    aiid: number,
+    input: unknown[],
+    scope?: string,
+  ): Promise<Device>;
+  startWasherDraft(did: string, draft: Record<string, unknown>, scope?: string): Promise<Device>;
   runScene(id: string): Promise<void>;
   sendVoice(did: string, text: string): Promise<void>;
   saveSettings(settings: Settings, base?: Settings, scope?: string): Promise<Snapshot>;
   backup(): Promise<boolean>;
-  restore(): Promise<Snapshot | null>;
+  restore(scope?: string): Promise<Snapshot | null>;
   history(days: number): Promise<HistoryPoint[]>;
   energyHistory(days: number): Promise<DailyEnergyPoint[]>;
   messages(): Promise<HomeMessage[]>;

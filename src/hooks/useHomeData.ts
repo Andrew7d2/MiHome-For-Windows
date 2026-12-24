@@ -15,7 +15,12 @@ export function useSession() {
     },
     [readSnapshot, onSnapshotUpdate],
   );
-  const [busy, setBusy] = useState('bootstrap');
+  const [tasks, setTasks] = useState<{ id: symbol; label: string }[]>([]);
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const busy =
+    tasks.find((task) => task.label === 'confirm')?.label ??
+    tasks.at(-1)?.label ??
+    (bootstrapping ? 'bootstrap' : '');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [now, setNow] = useState(Date.now());
@@ -29,14 +34,14 @@ export function useSession() {
         { readSnapshot, onSnapshotUpdate },
         setPublishedSnapshot,
         (error) => setError(errorMessage(error)),
-        () => setBusy((value) => (value === 'bootstrap' ? '' : value)),
+        () => setBootstrapping(false),
       );
     let mounted = true;
     bridge
       .bootstrap()
       .then((value) => mounted && setPublishedSnapshot(value))
       .catch((cause) => mounted && setError(errorMessage(cause)))
-      .finally(() => mounted && setBusy(''));
+      .finally(() => mounted && setBootstrapping(false));
     const unsubscribe = bridge.onSnapshot?.((value) => mounted && setPublishedSnapshot(value));
     return () => {
       mounted = false;
@@ -119,7 +124,8 @@ export function useSession() {
     work: () => Promise<void>,
     onError?: (message: string) => void,
   ): Promise<void> {
-    setBusy(label);
+    const id = Symbol(label);
+    setTasks((current) => [...current, { id, label }]);
     setError('');
     try {
       await work();
@@ -128,7 +134,7 @@ export function useSession() {
       setError(message);
       onError?.(message);
     } finally {
-      setBusy('');
+      setTasks((current) => current.filter((task) => task.id !== id));
     }
   }
 

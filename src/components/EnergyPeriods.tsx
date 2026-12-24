@@ -56,24 +56,40 @@ export function EnergyPeriods({
   const stats = (item: typeof data.yearToDate) =>
     `${format(item.kwh, '度')} · ${format(item.estimatedCost, '元')} · ${item.observed}/${item.days} 日有记录${item.partial && item.days ? '（部分）' : ''}`;
   return (
-    <section className="panel">
+    <section className="panel energy-periods-panel">
       <SectionHeading
         title="用电对比与预算"
         subtitle="费用按当前电价方案估算，历史日期仅采用已记录用电。"
       />
-      <dl>
-        <dt>本月前 {data.comparisonDays} 日</dt>
-        <dd>{stats(data.thisMonth)}</dd>
-        <dt>上月同期</dt>
-        <dd>{stats(data.previousMonth)}</dd>
-        <dt>{data.year} 年至昨日</dt>
-        <dd>{stats(data.yearToDate)}</dd>
-        <dt>月底估算</dt>
-        <dd>
-          {data.forecastKwh === null
-            ? '完整数据不足，暂无法估算'
-            : `${format(data.forecastKwh, '度')} · ${data.forecastCost === null ? '当前计价方案缺少可用的预测费用依据' : format(data.forecastCost, '元')}`}
-        </dd>
+      <dl className="energy-periods-grid">
+        {(
+          [
+            [`本月前 ${data.comparisonDays} 日`, data.thisMonth],
+            ['上月同期', data.previousMonth],
+            [`${data.year} 年至昨日`, data.yearToDate],
+          ] as const
+        ).map(([label, item]) => {
+          return (
+            <div className="energy-period-stat" key={label}>
+              <dt>{label}</dt>
+              <dd>
+                <strong>{format(item.kwh, '度')}</strong>
+                <span>{format(item.estimatedCost, '元')}</span>
+                <small>
+                  {item.observed}/{item.days} 日有记录{item.partial && item.days ? '（部分）' : ''}
+                </small>
+              </dd>
+            </div>
+          );
+        })}
+        <div className="energy-period-stat energy-period-forecast">
+          <dt>月底估算</dt>
+          <dd>
+            {data.forecastKwh === null
+              ? '完整数据不足，暂无法估算'
+              : `${format(data.forecastKwh, '度')} · ${data.forecastCost === null ? '当前计价方案缺少可用的预测费用依据' : format(data.forecastCost, '元')}`}
+          </dd>
+        </div>
       </dl>
       <details>
         <summary>年度各月用电</summary>
@@ -116,7 +132,7 @@ export function EnergyPeriods({
           <p>待机状态与功率同时确认的样本不足。</p>
         )}
       </details>
-      <div className="settings-field">
+      <div className="energy-budget-editor">
         <label>
           月度预算（元）
           <input
@@ -137,34 +153,36 @@ export function EnergyPeriods({
             onChange={(event) => setThreshold(Number(event.target.value))}
           />
         </label>
-        <button
-          type="button"
-          className="button secondary small"
-          disabled={
-            !(
-              Number(amount) >= 1 &&
-              Number(amount) <= 1000000 &&
-              Number.isInteger(threshold) &&
-              threshold >= 1 &&
-              threshold <= 100
-            )
-          }
-          onClick={() => setBudget(false)}
-        >
-          保存预算
-        </button>
-        {budget && (
+        <div className="energy-budget-actions">
           <button
             type="button"
-            className="text-button"
-            onClick={() => {
-              setBudget(true);
-              setAmount('');
-            }}
+            className="button primary small"
+            disabled={
+              !(
+                Number(amount) >= 1 &&
+                Number(amount) <= 1000000 &&
+                Number.isInteger(threshold) &&
+                threshold >= 1 &&
+                threshold <= 100
+              )
+            }
+            onClick={() => setBudget(false)}
           >
-            移除预算
+            保存预算
           </button>
-        )}
+          {budget && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setBudget(true);
+                setAmount('');
+              }}
+            >
+              移除预算
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );

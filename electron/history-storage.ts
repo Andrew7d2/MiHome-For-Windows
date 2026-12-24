@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { retention } from '../shared/analytics';
@@ -22,6 +23,7 @@ interface Shard {
   from: number;
   to: number;
   expires?: number;
+  contentDigest?: string;
 }
 
 interface Manifest {
@@ -40,7 +42,7 @@ const createManifest = (shards: Shard[]): Manifest => ({
 
 const noCheck = () => {};
 const invalidHistory = () =>
-  new Error('本地数据读取失败，原文件已保留，请检查文件权限或从备份恢复。');
+  new UserVisibleError('本地数据读取失败，原文件已保留，请检查文件权限或从备份恢复。');
 
 function bucket(kind: Kind, at: number): string {
   if (at > 253402300799999) return 'outlier';
@@ -77,6 +79,7 @@ function shardInfo(kind: Kind, date: string, file: string, rows: Row[]): Shard {
     to,
     count: rows.length,
     expires: kind === 'history' ? expires : undefined,
+    contentDigest: createHash('sha256').update(JSON.stringify(rows)).digest('hex'),
   };
 }
 
@@ -99,6 +102,7 @@ function validManifest(value: unknown, prefix: string, kind: Kind): value is Man
       files.has(shard.file) ||
       buckets.has(shard.bucket) ||
       !Number.isInteger(shard.count) ||
+      (shard.contentDigest !== undefined && !/^[a-f0-9]{64}$/.test(shard.contentDigest)) ||
       shard.count < 1 ||
       !Number.isFinite(shard.from) ||
       shard.from < 0 ||
@@ -143,7 +147,16 @@ export class HistoryStorage {
       raw.some((row: Row) => bucket(kind, row.at) !== shard.bucket)
     )
       throw invalidHistory();
-    return raw as Histories[K][];
+    const rows = raw as Histories[K][];
+    const actual = shardInfo(kind, shard.bucket, shard.file, rows);
+    if (
+      actual.from !== shard.from ||
+      actual.to !== shard.to ||
+      actual.expires !== shard.expires ||
+      (shard.contentDigest !== undefined && actual.contentDigest !== shard.contentDigest)
+    )
+      throw invalidHistory();
+    return rows;
   }
 
   private read<K extends Kind>(

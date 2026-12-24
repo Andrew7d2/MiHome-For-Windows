@@ -1,6 +1,7 @@
+import { UserVisibleError } from '../shared/errors';
 import { createPrivateKey, createPublicKey, diffieHellman, randomBytes } from 'node:crypto';
 
-const invalid = () => new Error('摄像头安全连接参数无效。');
+const invalid = () => new UserVisibleError('摄像头安全连接参数无效。');
 const rotate = (word: number, bits: number) => ((word << bits) | (word >>> (32 - bits))) >>> 0;
 
 export function hsalsa20(key: Buffer): Buffer {

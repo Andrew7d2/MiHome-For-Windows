@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -43,11 +44,12 @@ export function createCameraNetworkSetup(script: string): () => Promise<void> {
       () => {},
       (error: { code?: number }) => {
         pending = undefined;
-        if (error.code === 20) throw new Error('已取消网络授权，重新播放时可以再次允许。');
+        if (error.code === 20)
+          throw new UserVisibleError('已取消网络授权，重新播放时可以再次允许。');
         if (error.code === 21)
-          throw new Error('摄像头网络规则已被修改，请检查 Windows 防火墙设置。');
-        if (error.code === 22) throw new Error('网络组件不完整，请重新安装应用。');
-        throw new Error('未能配置摄像头网络，请检查 Windows 防火墙设置后重试。');
+          throw new UserVisibleError('摄像头网络规则已被修改，请检查 Windows 防火墙设置。');
+        if (error.code === 22) throw new UserVisibleError('网络组件不完整，请重新安装应用。');
+        throw new UserVisibleError('未能配置摄像头网络，请检查 Windows 防火墙设置后重试。');
       },
     );
     return pending;

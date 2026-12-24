@@ -1,3 +1,4 @@
+import { UserVisibleError } from '../shared/errors';
 import {
   validateWeatherLocation,
   type WeatherLocation,
@@ -46,8 +47,10 @@ export class WeatherService {
         redirect: 'error',
         headers: { Accept: 'application/json' },
       });
-      if (!response.ok || Number(response.headers.get('content-length')) > 256_000)
+      if (!response.ok || Number(response.headers.get('content-length')) > 256_000) {
+        await response.body?.cancel().catch(() => {});
         throw new Error();
+      }
       if (!response.body) throw new Error();
       const reader = response.body.getReader();
       let length = 0,
@@ -65,7 +68,8 @@ export class WeatherService {
       }
       return JSON.parse(body + decoder.decode());
     } catch {
-      throw new Error('天气服务暂不可用，请稍后重试。');
+      controller.abort();
+      throw new UserVisibleError('天气服务暂不可用，请稍后重试。');
     } finally {
       clearTimeout(timer);
     }
@@ -73,8 +77,8 @@ export class WeatherService {
   private async once<T>(key: string, run: () => Promise<T>): Promise<T> {
     if (this.pending.has(key)) return this.pending.get(key) as Promise<T>;
     if ((this.failures.get(key) ?? 0) > this.now() - 30_000)
-      throw new Error('天气服务暂不可用，请稍后重试。');
-    if (this.pending.size >= 4) throw new Error('天气服务繁忙，请稍后重试。');
+      throw new UserVisibleError('天气服务暂不可用，请稍后重试。');
+    if (this.pending.size >= 4) throw new UserVisibleError('天气服务繁忙，请稍后重试。');
     const task = run();
     this.pending.set(key, task);
     try {
@@ -93,7 +97,7 @@ export class WeatherService {
       query.length > 80 ||
       /[\x00-\x1f\x7f]/.test(query)
     )
-      throw new Error('请输入有效的城市名称');
+      throw new UserVisibleError('请输入有效的城市名称');
     const name = query.trim(),
       key = `search:${name.toLocaleLowerCase()}`;
     const cached = this.searches.get(key);
@@ -106,7 +110,7 @@ export class WeatherService {
       url.searchParams.set('format', 'json');
       const raw = record(await this.request(url));
       if (raw.error || (raw.results !== undefined && !Array.isArray(raw.results)))
-        throw new Error('城市搜索返回信息不完整，请稍后重试。');
+        throw new UserVisibleError('城市搜索返回信息不完整，请稍后重试。');
       const rows: WeatherLocation[] = [];
       const seen = new Set<string>();
       for (const value of (Array.isArray(raw.results) ? raw.results : []).slice(0, 50)) {
@@ -140,7 +144,7 @@ export class WeatherService {
   }
   async read(input: unknown, force: unknown = false): Promise<WeatherReport> {
     const location = validateWeatherLocation(input);
-    if (typeof force !== 'boolean') throw new Error('天气刷新参数无效');
+    if (typeof force !== 'boolean') throw new UserVisibleError('天气刷新参数无效');
     const key = `weather:${location.latitude.toFixed(5)},${location.longitude.toFixed(5)}`;
     const previous = this.cache.get(key),
       now = this.now();
@@ -181,15 +185,15 @@ export class WeatherService {
           units.time !== 'unixtime' ||
           !Array.isArray(daily.time)
         )
-          throw new Error('天气数据暂不完整，请稍后重试。');
+          throw new UserVisibleError('天气数据暂不完整，请稍后重试。');
         const at = number(current.time, 0, Math.floor(this.now() / 1000) + 3600);
         if (at === null || this.now() - at * 1000 > 3 * 86400_000)
-          throw new Error('天气数据已过期，请稍后重试。');
+          throw new UserVisibleError('天气数据已过期，请稍后重试。');
         const timezone = clean(raw.timezone, 80);
         try {
           new Intl.DateTimeFormat('zh-CN', { timeZone: timezone }).format(0);
         } catch {
-          throw new Error('天气数据时区无效');
+          throw new UserVisibleError('天气数据时区无效');
         }
         const value = (key: string, index: number, min: number, max: number) =>
           Array.isArray(daily[key]) ? number(daily[key][index], min, max) : null;
@@ -220,7 +224,7 @@ export class WeatherService {
           }),
         };
         if (result.temperature === null && !result.days.length)
-          throw new Error('天气数据暂不完整，请稍后重试。');
+          throw new UserVisibleError('天气数据暂不完整，请稍后重试。');
         result.stale = this.now() - result.at > 3 * 60 * MINUTE;
         this.failures.delete(key);
         boundedSet(this.cache, key, result, 16);

@@ -99,13 +99,15 @@ test('hidden windows skip patches and receive one current full state when visibl
   const old = demoSnapshot();
   const first = pub.publish(old, 1)!;
   const delivery = new SnapshotWindows();
-  let visible = true;
+  let visible = true,
+    contentsDestroyed = false;
   const frames: SnapshotUpdate[] = [];
   const window = {
     isVisible: () => visible,
     isDestroyed: () => false,
     isMinimized: () => false,
     webContents: {
+      isDestroyed: () => contentsDestroyed,
       send: (channel: string, update: SnapshotUpdate) => {
         assert.equal(channel, SNAPSHOT_UPDATE);
         frames.push(update);
@@ -120,6 +122,9 @@ test('hidden windows skip patches and receive one current full state when visibl
   visible = true;
   delivery.send(window, read);
   delivery.send(window, read);
+  contentsDestroyed = true;
+  old.lastSync = 11;
+  delivery.send(window, read, pub.publish(old, 1));
   assert.deepEqual(
     frames.map((item) => [item.kind, item.revision]),
     [

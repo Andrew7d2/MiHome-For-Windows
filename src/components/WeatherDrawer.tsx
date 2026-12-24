@@ -17,7 +17,7 @@ import {
   X,
   Check,
 } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { WeatherLocation, WeatherReport } from '../../shared/weather';
 import { weatherLabel } from '../../shared/weather';
 import { bridge } from '../bridge';
@@ -68,6 +68,28 @@ export function WeatherDrawer({
   onSelect: (city: WeatherLocation) => Promise<void>;
   onClose: () => void;
 }) {
+  const timezone = weather?.timezone;
+  const formatUpdate = useMemo(
+    () =>
+      new Intl.DateTimeFormat('zh-CN', {
+        timeZone: timezone,
+        month: 'numeric',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    [timezone],
+  );
+  const formatDay = useMemo(
+    () =>
+      new Intl.DateTimeFormat('zh-CN', {
+        timeZone: timezone,
+        month: 'numeric',
+        day: 'numeric',
+        weekday: 'short',
+      }),
+    [timezone],
+  );
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<WeatherLocation[]>([]),
     [searching, setSearching] = useState(false),
@@ -257,13 +279,7 @@ export function WeatherDrawer({
                   </div>
                   <small className="weather-update">
                     {weather.stale ? '上次天气 · 网络或数据暂未更新' : '天气更新'}{' '}
-                    {new Intl.DateTimeFormat('zh-CN', {
-                      timeZone: weather.timezone,
-                      month: 'numeric',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }).format(weather.at)}
+                    {formatUpdate.format(weather.at)}
                   </small>
                 </>
               ) : (
@@ -280,14 +296,7 @@ export function WeatherDrawer({
                 <h3>未来五天</h3>
                 {weather.days.map((day) => (
                   <div key={day.at}>
-                    <span>
-                      {new Intl.DateTimeFormat('zh-CN', {
-                        timeZone: weather.timezone,
-                        month: 'numeric',
-                        day: 'numeric',
-                        weekday: 'short',
-                      }).format(day.at)}
-                    </span>
+                    <span>{formatDay.format(day.at)}</span>
                     <WeatherIcon code={day.code} />
                     <span>
                       {value(day.low)} / {value(day.high)}

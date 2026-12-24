@@ -416,3 +416,21 @@
   width: 0;
   height: 0;
 }
+.automation-enabled-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  margin: 12px 0 8px;
+}
+.automation-enabled-row input[type='checkbox'] {
+  flex: 0 0 auto;
+  margin: 0;
+  width: 18px;
+  height: 18px;
+}
+.automation-enabled-row span {
+  min-width: 0;
+  line-height: 1.4;
+}

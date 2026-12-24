@@ -1,3 +1,4 @@
+import { UserVisibleError } from './errors';
 import { meterIntervals, retention } from './analytics';
 import type { DailyEnergyPoint, HistoryPoint } from './types';
 
@@ -39,18 +40,20 @@ export function defaultTariff(mode: TariffMode, price = 0.56): ElectricityTariff
 }
 
 export function validateElectricityTariff(raw: unknown): ElectricityTariff {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('计费方式无效');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new UserVisibleError('计费方式无效');
   const r = raw as Record<string, unknown>;
   if (typeof r.mode !== 'string' || !Object.hasOwn(TARIFF_LABELS, r.mode))
-    throw new Error('计费方式无效');
-  if (r.tierCycle !== 'month' && r.tierCycle !== 'year') throw new Error('阶梯计费周期无效');
+    throw new UserVisibleError('计费方式无效');
+  if (r.tierCycle !== 'month' && r.tierCycle !== 'year')
+    throw new UserVisibleError('阶梯计费周期无效');
   if (!Array.isArray(r.periods) || !r.periods.length || r.periods.length > 24)
-    throw new Error('分时时段应为 1 到 24 段');
+    throw new UserVisibleError('分时时段应为 1 到 24 段');
   let lastMinute = -1;
   const validPrice = (v: unknown): v is number =>
     typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
   const periods = r.periods.map((item: unknown, index: number) => {
-    if (!item || typeof item !== 'object') throw new Error('分时时段无效');
+    if (!item || typeof item !== 'object') throw new UserVisibleError('分时时段无效');
     const p = item as Record<string, unknown>;
     if (
       typeof p.startMinute !== 'number' ||
@@ -61,15 +64,15 @@ export function validateElectricityTariff(raw: unknown): ElectricityTariff {
       (index === 0 && p.startMinute !== 0) ||
       !validPrice(p.price)
     )
-      throw new Error('分时时段需从 00:00 开始，时间依次递增，单价在 0 到 100 元之间');
+      throw new UserVisibleError('分时时段需从 00:00 开始，时间依次递增，单价在 0 到 100 元之间');
     lastMinute = p.startMinute;
     return { startMinute: p.startMinute, price: p.price };
   });
   if (!Array.isArray(r.tiers) || !r.tiers.length || r.tiers.length > 8)
-    throw new Error('阶梯电价应为 1 到 8 档');
+    throw new UserVisibleError('阶梯电价应为 1 到 8 档');
   let lastLimit = 0;
   const tiers = r.tiers.map((item: unknown, index: number) => {
-    if (!item || typeof item !== 'object') throw new Error('阶梯电价无效');
+    if (!item || typeof item !== 'object') throw new UserVisibleError('阶梯电价无效');
     const p = item as Record<string, unknown>;
     const final = index === (r.tiers as unknown[]).length - 1;
     if (
@@ -81,7 +84,9 @@ export function validateElectricityTariff(raw: unknown): ElectricityTariff {
           p.upTo <= lastLimit ||
           p.upTo > 1_000_000_000)
     )
-      throw new Error('阶梯上限需依次递增，最后一档不限量，单价或加价在 0 到 100 元之间');
+      throw new UserVisibleError(
+        '阶梯上限需依次递增，最后一档不限量，单价或加价在 0 到 100 元之间',
+      );
     if (!final) lastLimit = p.upTo as number;
     return { upTo: final ? null : (p.upTo as number), price: p.price };
   });
@@ -89,7 +94,7 @@ export function validateElectricityTariff(raw: unknown): ElectricityTariff {
   if (r.openingUsage !== undefined) {
     const value = r.openingUsage;
     if (!value || typeof value !== 'object' || Array.isArray(value))
-      throw new Error('周期已用电量补充无效');
+      throw new UserVisibleError('周期已用电量补充无效');
     const initial = value as Record<string, unknown>;
     const cyclePattern =
       r.tierCycle === 'year' ? /^(20|21)\d{2}$/ : /^(20|21)\d{2}-(0[1-9]|1[0-2])$/;
@@ -105,7 +110,7 @@ export function validateElectricityTariff(raw: unknown): ElectricityTariff {
       initial.kwh < 0 ||
       initial.kwh > 1_000_000_000
     )
-      throw new Error('请填写有效计费周期和不小于 0 的此前未记录用电量');
+      throw new UserVisibleError('请填写有效计费周期和不小于 0 的此前未记录用电量');
     openingUsage = { scope: initial.scope, cycle: initial.cycle, kwh: initial.kwh };
   }
   return {
